@@ -1,0 +1,137 @@
+# 08 — Security & Privacy
+
+## Принцип
+
+Пользователь будет отправлять личные идеи, расходы, планы и голосовые. Поэтому MVP должен быть приватным по умолчанию.
+
+## Что нельзя логировать
+
+```text
+- raw private message text
+- full transcript
+- OpenAI API key
+- Telegram bot token
+- DATABASE_URL
+- Telegram webhook secret
+- raw audio file path with user ids
+- payment/provider secrets
+```
+
+В debug можно логировать только redacted/sampled data локально.
+
+## Что можно логировать
+
+```text
+- request id
+- user id hash
+- message type
+- entity count
+- classifier success/failure
+- latency
+- model name
+- token usage
+- estimated cost
+- Telegram API error code без private text
+```
+
+## Raw audio
+
+Правило MVP:
+
+```text
+Не сохранять raw audio постоянно.
+Скачать временно или stream'ом.
+Удалить после transcription.
+Сохранять только transcript + metadata.
+```
+
+Если позже понадобится audio history, это должна быть отдельная настройка opt-in.
+
+## Delete user data
+
+Команда:
+
+```text
+/delete_me
+```
+
+Поведение:
+
+```text
+1. Спросить подтверждение.
+2. Удалить RawMessage, Entry, ReminderDelivery, AiUsage, Corrections, Categories/Tags, User.
+3. Отменить pending reminders.
+4. Отправить финальное подтверждение.
+```
+
+## Webhook security
+
+```text
+- использовать Telegram secret token header
+- проверять token на каждом webhook request
+- idempotency по update_id/message_id
+- rate limit per IP/user
+- быстро отвечать 200 после постановки в обработку
+```
+
+## Mini App auth
+
+Для production:
+
+```text
+- валидировать Telegram WebApp initData на backend
+- не доверять user id с frontend
+- session/JWT выдавать только после успешной проверки initData
+```
+
+Для dev можно временно иметь dev auth, но с явным guard:
+
+```text
+NODE_ENV !== production
+```
+
+## OpenAI data minimization
+
+В classifier отправлять только:
+
+```text
+- текст сообщения/transcript
+- timezone
+- default currency
+- короткие user preferences
+- current date/time
+```
+
+Не отправлять всю историю пользователя.
+
+## Cost abuse protection
+
+```text
+- max voice duration per message
+- max file size
+- monthly voice minutes
+- monthly messages
+- retry limits
+- per-user rate limit
+```
+
+## Secrets
+
+```text
+.env не коммитить
+.env.example без реальных значений
+production secrets только в provider dashboard
+```
+
+## Beta checklist
+
+```text
+[ ] /delete_me работает
+[ ] webhook secret validation включён
+[ ] raw audio не сохраняется
+[ ] logs redacted
+[ ] rate limits есть
+[ ] quotas есть
+[ ] backups Postgres включены
+[ ] privacy text на лендинге/боте есть
+```

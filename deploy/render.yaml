@@ -1,0 +1,71 @@
+# Render Blueprint example for Illa MVP.
+# Adjust repo, service names and commands to the actual project layout.
+
+services:
+  - type: web
+    name: illa-api
+    runtime: node
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
+    startCommand: pnpm prisma:migrate:deploy && pnpm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: illa-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: illa-redis
+          property: connectionString
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: DEFAULT_TIMEZONE
+        value: Europe/Amsterdam
+      - key: DEFAULT_CURRENCY
+        value: EUR
+
+  - type: worker
+    name: illa-worker
+    runtime: node
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
+    startCommand: pnpm worker:start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: illa-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: illa-redis
+          property: connectionString
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+
+  - type: redis
+    name: illa-redis
+    plan: starter
+
+# databases are defined separately in Render Blueprints for some account types.
+databases:
+  - name: illa-postgres
+    plan: starter

@@ -1,0 +1,27 @@
+app = "illa-api"
+primary_region = "ams"
+
+[build]
+
+[env]
+  NODE_ENV = "production"
+  APP_ENV = "production"
+  DEFAULT_TIMEZONE = "Europe/Amsterdam"
+  DEFAULT_CURRENCY = "EUR"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[http_service.checks]]
+  interval = "10s"
+  timeout = "2s"
+  method = "GET"
+  path = "/health"
+
+[processes]
+  app = "pnpm prisma:migrate:deploy && pnpm start"
+  worker = "pnpm worker:start"

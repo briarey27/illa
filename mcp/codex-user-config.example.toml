@@ -1,0 +1,34 @@
+# Пример пользовательского ~/.codex/config.toml.
+# Используй этот файл, если project-level .codex/config.toml не подхватывается в WebStorm/Codex.
+# Не коммить реальные токены. Храни CONTEXT7_API_KEY в shell/OS env.
+
+model = "gpt-5.5"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+web_search = "cached"
+model_reasoning_effort = "high"
+project_doc_max_bytes = 65536
+
+[sandbox_workspace_write]
+network_access = true
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+env_vars = ["CONTEXT7_API_KEY"]
+startup_timeout_sec = 20
+tool_timeout_sec = 90
+enabled = true
+required = false
+
+[mcp_servers.grepai]
+command = "grepai"
+args = ["mcp-serve"]
+startup_timeout_sec = 20
+tool_timeout_sec = 120
+enabled = true
+required = false
+
+# Опционально: если хочешь, чтобы Codex CLI видел WebStorm MCP server,
+# включи WebStorm: Settings | Tools | MCP Server | Enable MCP Server | Auto-Configure Codex.
+# WebStorm сам добавит нужный server config. Не прописывай порт вручную без проверки.

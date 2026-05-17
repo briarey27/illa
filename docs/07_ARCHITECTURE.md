@@ -1,0 +1,266 @@
+# 07 — Архитектура Illa MVP
+
+## Главная формула
+
+```text
+Telegram = вход и быстрые действия
+Backend + Postgres = source of truth
+Mini App/Web App = просмотр, таблицы, отчёты, редактирование
+AI Parser = преобразование хаоса в строгие сущности
+```
+
+## Компоненты
+
+```text
+Telegram Bot
+  - text intake
+  - voice intake
+  - confirmation messages
+  - reminders
+  - quick commands
+
+API Backend
+  - webhook endpoint
+  - auth/user resolution
+  - intake pipeline
+  - entries API
+  - finance summary API
+  - settings API
+
+AI Services
+  - transcription service
+  - structured classifier
+  - correction interpreter
+
+Database
+  - users
+  - raw messages
+  - entries
+  - categories/tags
+  - reminder deliveries
+  - AI usage/cost
+  - quotas
+  - corrections
+
+Worker
+  - due reminders
+  - retry failed sends
+  - daily/weekly digest later
+
+Mini App/Web App
+  - Today
+  - All Entries
+  - Finance
+  - Entry Detail
+  - Settings
+```
+
+## RawMessage vs Entry
+
+Один вход пользователя — это `RawMessage`.
+
+Пример:
+
+```text
+Потратил 38 евро на продукты, завтра в 11 позвонить врачу, и добавь Arrival посмотреть.
+```
+
+Это один RawMessage, но три Entry:
+
+```text
+expense: 38 EUR, category food/groceries
+reminder/task: позвонить врачу, dueAt tomorrow 11:00
+watchlist: Arrival
+```
+
+Это ключевая архитектурная особенность продукта.
+
+## Минимальные сущности
+
+```text
+User
+- id
+- telegramId
+- timezone
+- defaultCurrency
+- language
+- plan
+- createdAt
+
+RawMessage
+- id
+- userId
+- source: telegram/app
+- telegramUpdateId
+- telegramMessageId
+- inputType: text/voice
+- rawText
+- transcribedText
+- voiceDurationSec
+- createdAt
+
+Entry
+- id
+- userId
+- rawMessageId
+- type
+- title
+- description
+- status
+- occurredAt
+- dueAt
+- amount
+- currency
+- categoryId
+- confidence
+- needsConfirmation
+- metadata JSON
+- createdAt
+- updatedAt
+
+Category
+- id
+- userId
+- type
+- name
+
+Tag / EntryTag
+
+ReminderDelivery
+- id
+- entryId
+- userId
+- status
+- dueAt
+- deliveredAt
+- telegramMessageId
+- error
+
+AiUsage
+- userId
+- rawMessageId
+- provider
+- model
+- operation: classify/transcribe/correction
+- inputTokens
+- cachedInputTokens
+- outputTokens
+- audioSeconds
+- estimatedCostUsd
+
+Correction
+- userId
+- entryId
+- rawMessageId
+- correctionText
+- before JSON
+- after JSON
+```
+
+## Intake pipeline
+
+```text
+Telegram update
+  -> validate webhook secret
+  -> idempotency check
+  -> resolve/create user
+  -> store RawMessage
+  -> if voice: download + transcribe
+  -> classify text/transcript via structured output
+  -> validate JSON schema
+  -> persist Entries
+  -> schedule reminders if needed
+  -> send confirmation
+  -> log usage/cost
+```
+
+## Время и timezone
+
+Правило:
+
+```text
+dueAt/occurredAt в базе хранить UTC.
+Относительные даты парсить в timezone пользователя.
+В UI показывать в timezone пользователя.
+```
+
+Default timezone:
+
+```text
+Europe/Amsterdam
+```
+
+## Финансы
+
+Для MVP это не бухгалтерия и не банковский трекер. Это быстрый personal expense capture.
+
+```text
+expense/income amount должен быть Decimal/string
+currency default из User.defaultCurrency
+category может быть AI suggested
+user correction запоминается как rule/preference
+```
+
+## Telegram Bot commands
+
+```text
+/start
+/help
+/today
+/expenses
+/lists
+/settings
+/delete_me
+```
+
+## Mini App screens
+
+```text
+Today
+- reminders due today
+- tasks today
+- latest expenses
+- unconfirmed items
+
+All Entries
+- filter by type/status/date/category
+- search
+
+Finance
+- month summary
+- categories
+- operations table
+- CSV export
+
+Entry Detail
+- fields
+- source message
+- edit/delete
+
+Settings
+- timezone
+- currency
+- plan/quota
+- delete data
+```
+
+## Error strategy
+
+```text
+Classifier invalid JSON -> ask user to retry or save as note with needsConfirmation.
+Low confidence -> create entry with needsConfirmation=true.
+Telegram send failed -> retry worker, then mark failed.
+Transcription failed -> tell user and do not create fake entry.
+Quota exceeded -> explain limit and show upgrade/wait option.
+```
+
+## MVP non-goals
+
+```text
+- perfect personal finance app
+- bank sync
+- native mobile app
+- team collaboration
+- large knowledge graph
+- arbitrary chatbot memory
+```
