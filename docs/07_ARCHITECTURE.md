@@ -275,6 +275,16 @@ Security/privacy hardening
   -> dev telegramId auth for entries API is disabled when allowDevAuth=false; default is disabled in NODE_ENV=production
 ```
 
+Текущий Task 11 implementation:
+
+```text
+Deploy preparation
+  -> root Dockerfile builds the monorepo, generates Prisma Client, runs production build, applies migrations on container start, and exposes /health as Docker HEALTHCHECK
+  -> root deploy:start script runs pnpm prisma:migrate:deploy && pnpm start
+  -> telegram:set-webhook script calls Telegram setWebhook with PUBLIC_APP_URL/webhooks/telegram and TELEGRAM_WEBHOOK_SECRET as secret_token
+  -> Render/Railway/Fly examples use deploy:start and document required env vars
+```
+
 ## Время и timezone
 
 Правило:

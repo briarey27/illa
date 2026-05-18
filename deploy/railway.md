@@ -18,7 +18,7 @@ pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
 ## Start command API
 
 ```bash
-pnpm prisma:migrate:deploy && pnpm start
+pnpm deploy:start
 ```
 
 ## Start command Worker
@@ -37,6 +37,8 @@ PUBLIC_APP_URL=https://<app-domain>
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 REDIS_URL=${{Redis.REDIS_URL}}
 OPENAI_API_KEY=
+OPENAI_CLASSIFIER_MODEL=gpt-5-nano
+OPENAI_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
 DEFAULT_TIMEZONE=Europe/Amsterdam

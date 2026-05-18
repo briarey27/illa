@@ -23,5 +23,5 @@ primary_region = "ams"
   path = "/health"
 
 [processes]
-  app = "pnpm prisma:migrate:deploy && pnpm start"
+  app = "pnpm deploy:start"
   worker = "pnpm worker:start"

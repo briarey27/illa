@@ -54,13 +54,13 @@ LOG_LEVEL=info
 ```text
 [ ] production env vars заданы
 [ ] DATABASE_URL ведёт в managed Postgres
-[ ] миграции применяются на deploy
-[ ] /health отвечает 200
-[ ] webhook secret проверяется
+[x] миграции применяются на deploy через `pnpm deploy:start`
+[x] /health отвечает 200 в API и используется как healthcheck
+[x] webhook secret проверяется
 [ ] Telegram webhook установлен на production URL
 [ ] reminder worker запущен
-[ ] logs без raw private messages
-[ ] /delete_me работает
+[x] logs без raw private messages
+[x] /delete_me работает
 [ ] backup Postgres включён
 ```
 
@@ -74,7 +74,7 @@ LOG_LEVEL=info
 1. Создать PostgreSQL в Render.
 2. Создать Web Service из GitHub repo.
 3. Указать build command: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
-4. Указать start command: pnpm prisma:migrate:deploy && pnpm start
+4. Указать start command: pnpm deploy:start
 5. Создать Background Worker для reminders, если worker отдельный.
 6. Задать env vars.
 7. Проверить /health.
@@ -97,7 +97,7 @@ PUBLIC_APP_URL=https://api.yourdomain.com pnpm telegram:set-webhook
 3. Add Redis, если queue включена.
 4. Variables: вставить env vars.
 5. Build command: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
-6. Start command: pnpm prisma:migrate:deploy && pnpm start
+6. Start command: pnpm deploy:start
 7. Добавить отдельный service для worker или process command.
 8. Проверить public domain.
 9. Установить Telegram webhook.
@@ -176,6 +176,50 @@ pnpm prisma:migrate:deploy
 ```
 
 Не использовать `prisma migrate dev` в production.
+
+## Docker image
+
+Корневой `Dockerfile` собирает production image:
+
+```bash
+docker build -t illa-api .
+docker run --rm -p 3000:3000 --env-file .env illa-api
+```
+
+Контейнер:
+
+```text
+- устанавливает зависимости через pnpm lockfile
+- генерирует Prisma Client
+- выполняет production build
+- запускается не от root пользователя
+- перед стартом API применяет pnpm prisma:migrate:deploy
+- проверяет /health через Docker HEALTHCHECK
+```
+
+## Telegram webhook script
+
+Скрипт:
+
+```bash
+PUBLIC_APP_URL=https://api.yourdomain.com pnpm telegram:set-webhook
+```
+
+Использует:
+
+```text
+TELEGRAM_BOT_TOKEN
+TELEGRAM_WEBHOOK_SECRET
+PUBLIC_APP_URL
+```
+
+И отправляет Telegram `setWebhook` с:
+
+```text
+url = PUBLIC_APP_URL + /webhooks/telegram
+secret_token = TELEGRAM_WEBHOOK_SECRET
+allowed_updates = ["message"]
+```
 
 ## Rollback
 
