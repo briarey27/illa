@@ -7,7 +7,8 @@
   "required": [
     "schema_version",
     "language",
-    "items"
+    "items",
+    "clarifying_question"
   ],
   "properties": {
     "schema_version": {
@@ -28,8 +29,19 @@
           "client_item_id",
           "type",
           "title",
+          "description",
+          "amount",
+          "currency",
+          "category",
+          "tags",
+          "occurred_at",
+          "due_at",
+          "timezone",
+          "status",
+          "source_span",
           "confidence",
-          "needs_confirmation"
+          "needs_confirmation",
+          "metadata"
         ],
         "properties": {
           "client_item_id": {
@@ -82,8 +94,7 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "default": []
+            }
           },
           "occurred_at": {
             "type": [
@@ -134,7 +145,7 @@
           },
           "metadata": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": false
           }
         }
       }

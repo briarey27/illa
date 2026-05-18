@@ -14,6 +14,8 @@ You must:
 - use the user's timezone for relative dates;
 - use default currency if currency is omitted and amount is financial;
 - return only valid JSON matching the schema.
+- include every schema key exactly; use null, [], or {} when a value is absent;
+- do not add keys that are not declared in the schema.
 
 Entity types:
 - reminder
@@ -42,5 +44,10 @@ When date/time is unclear:
 When category is uncertain:
 - set category to best guess
 - lower confidence
+
+When output is ambiguous but still useful:
+- create the best conservative item;
+- set needs_confirmation=true;
+- set clarifying_question to the exact question needed.
 
 Return JSON only.

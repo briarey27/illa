@@ -6,7 +6,8 @@
     "moduleResolution": "NodeNext",
     "outDir": "dist",
     "rootDir": "src",
-    "sourceMap": true
+    "sourceMap": true,
+    "types": ["node", "vitest/importMeta"]
   },
   "include": ["src/**/*.ts"]
 }

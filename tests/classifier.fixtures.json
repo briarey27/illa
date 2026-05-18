@@ -1,0 +1,154 @@
+[
+  {
+    "name": "expense_reminder_watchlist",
+    "input": "Потратил 38 евро на продукты, завтра в 11 позвонить врачу и добавь Arrival посмотреть",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "expense",
+          "title": "продукты",
+          "description": null,
+          "amount": "38.00",
+          "currency": "EUR",
+          "category": "groceries",
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": "Europe/Amsterdam",
+          "status": "done",
+          "source_span": "Потратил 38 евро на продукты",
+          "confidence": 0.94,
+          "needs_confirmation": false,
+          "metadata": {}
+        },
+        {
+          "client_item_id": "item-2",
+          "type": "reminder",
+          "title": "позвонить врачу",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": null,
+          "tags": [],
+          "occurred_at": null,
+          "due_at": "2026-05-19T09:00:00.000Z",
+          "timezone": "Europe/Amsterdam",
+          "status": "scheduled",
+          "source_span": "завтра в 11 позвонить врачу",
+          "confidence": 0.88,
+          "needs_confirmation": false,
+          "metadata": {}
+        },
+        {
+          "client_item_id": "item-3",
+          "type": "watchlist",
+          "title": "Arrival",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": "movie",
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": null,
+          "status": "open",
+          "source_span": "добавь Arrival посмотреть",
+          "confidence": 0.92,
+          "needs_confirmation": false,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": null
+    }
+  },
+  {
+    "name": "note_only",
+    "input": "Заметка: Андрей предпочитает созвоны после обеда",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "note",
+          "title": "Андрей предпочитает созвоны после обеда",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": null,
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": null,
+          "status": "open",
+          "source_span": "Андрей предпочитает созвоны после обеда",
+          "confidence": 0.96,
+          "needs_confirmation": false,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": null
+    }
+  },
+  {
+    "name": "ambiguous_reminder",
+    "input": "Напомни про документы",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "reminder",
+          "title": "документы",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": null,
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": "Europe/Amsterdam",
+          "status": "open",
+          "source_span": "Напомни про документы",
+          "confidence": 0.62,
+          "needs_confirmation": true,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": "Когда напомнить про документы?"
+    }
+  },
+  {
+    "name": "category_correction",
+    "input": "Нет, это не кафе, это продукты",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "unknown",
+          "title": "исправить категорию на продукты",
+          "description": "Пользователь исправляет категорию предыдущей записи",
+          "amount": null,
+          "currency": null,
+          "category": "groceries",
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": null,
+          "status": null,
+          "source_span": "это не кафе, это продукты",
+          "confidence": 0.7,
+          "needs_confirmation": true,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": "К какой записи применить исправление?"
+    }
+  }
+]
