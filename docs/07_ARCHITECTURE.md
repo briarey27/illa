@@ -164,6 +164,8 @@ Telegram update
   -> validate webhook secret
   -> idempotency check
   -> resolve/create user
+  -> apply per-user rate limit
+  -> handle privacy commands like /delete_me before AI
   -> reserve monthly message/voice quota
   -> store RawMessage
   -> if voice: download + transcribe
@@ -260,6 +262,17 @@ AI usage logging
 Usage summary
   -> dev CLI: pnpm usage:summary <telegramId>
   -> returns current monthly quota counters and AI operation totals
+```
+
+Текущий Task 10 implementation:
+
+```text
+Security/privacy hardening
+  -> /delete_me asks for explicit confirmation before deletion
+  -> /delete_me confirm hard-deletes the Telegram user; database cascade removes RawMessage, Entry, ReminderDelivery, AiUsage, Correction, Category, Tag data
+  -> Telegram webhook applies a per-user in-memory rate limit before quota, AI, transcription, or persistence work
+  -> Fastify logger defaults can redact Telegram webhook secret, auth/cookie headers, private message text/voice payloads, and known secret env names
+  -> dev telegramId auth for entries API is disabled when allowDevAuth=false; default is disabled in NODE_ENV=production
 ```
 
 ## Время и timezone

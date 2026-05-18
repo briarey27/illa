@@ -10,8 +10,10 @@ import { InMemoryIdempotencyStore } from "./idempotency.js";
 import {
   type IntakeClassifier,
   type IntakePersistence,
+  type RateLimiter,
   type TelegramCorrectionService,
   type UsageTracker,
+  type UserDeletionService,
   type VoiceTranscriptionService,
   type TelegramClient,
   type TelegramUpdate
@@ -117,8 +119,12 @@ function createTestDependencies(): {
     userTelegramId: string;
   }>;
   correctionService: TelegramCorrectionService;
+  deletedTelegramIds: string[];
+  deletionService: UserDeletionService;
   persistedInputs: CreateRawMessageWithEntriesInput[];
   persistence: IntakePersistence;
+  rateChecks: Array<{ key: string }>;
+  rateLimiter: RateLimiter;
   telegramClient: TelegramClient;
   sentMessages: Array<{ chatId: number | string; text: string }>;
   transcriber: VoiceTranscriptionService;
@@ -143,6 +149,8 @@ function createTestDependencies(): {
   }> = [];
   const sentMessages: Array<{ chatId: number | string; text: string }> = [];
   const transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }> = [];
+  const deletedTelegramIds: string[] = [];
+  const rateChecks: Array<{ key: string }> = [];
   const usageReservations: Array<{
     messageCount: number;
     userTelegramId: string;
@@ -245,13 +253,36 @@ function createTestDependencies(): {
     }
   } satisfies UsageTracker;
 
+  const deletionService = {
+    async deleteByTelegramId(telegramId) {
+      deletedTelegramIds.push(telegramId);
+      return true;
+    }
+  } satisfies UserDeletionService;
+
+  const rateLimiter = {
+    async check(input) {
+      rateChecks.push({
+        key: input.key
+      });
+
+      return {
+        allowed: true
+      };
+    }
+  } satisfies RateLimiter;
+
   return {
     classifier,
     classifierOutput,
     correctionApplications,
     correctionService,
+    deletedTelegramIds,
+    deletionService,
     persistedInputs,
     persistence,
+    rateChecks,
+    rateLimiter,
     sentMessages,
     telegramClient,
     transcriber,
@@ -592,6 +623,171 @@ describe("POST /webhooks/telegram", () => {
         audioSeconds: null,
         operation: "correction",
         userTelegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("asks for confirmation before deleting user data from Telegram", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          deletionService: dependencies.deletionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          rateLimiter: dependencies.rateLimiter,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: {
+        update_id: 1005,
+        message: {
+          message_id: 505,
+          chat: {
+            id: 90001,
+            type: "private"
+          },
+          from: {
+            id: 70001,
+            first_name: "Slava",
+            language_code: "ru"
+          },
+          text: "/delete_me"
+        }
+      }
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.deletedTelegramIds).toHaveLength(0);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Это удалит все ваши данные Illa. Для подтверждения отправьте /delete_me confirm."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("hard deletes user data after explicit Telegram confirmation", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          deletionService: dependencies.deletionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          rateLimiter: dependencies.rateLimiter,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: {
+        update_id: 1006,
+        message: {
+          message_id: 506,
+          chat: {
+            id: 90001,
+            type: "private"
+          },
+          from: {
+            id: 70001,
+            first_name: "Slava",
+            language_code: "ru"
+          },
+          text: "/delete_me confirm"
+        }
+      }
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.deletedTelegramIds).toEqual(["70001"]);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Данные удалены."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rate limits Telegram users before AI or persistence work", async () => {
+    const dependencies = createTestDependencies();
+    dependencies.rateLimiter.check = vi.fn(async () => ({
+      allowed: false as const,
+      retryAfterSec: 30
+    }));
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          deletionService: dependencies.deletionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          rateLimiter: dependencies.rateLimiter,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.rateLimiter.check).toHaveBeenCalledWith({
+      key: "telegram-user:70001",
+      occurredAt: expect.any(Date)
+    });
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Слишком много сообщений. Попробуйте ещё раз через 30 секунд."
       }
     ]);
 

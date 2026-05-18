@@ -90,6 +90,10 @@ export type TelegramCorrectionService = {
   applyCorrection(input: TelegramCorrectionInput): Promise<TelegramCorrectionResult>;
 };
 
+export type UserDeletionService = {
+  deleteByTelegramId(telegramId: string): Promise<boolean>;
+};
+
 export type VoiceTranscriptionInput = {
   fileId: string;
   durationSec: number;
@@ -139,6 +143,24 @@ export type AiUsageLogInput = {
 export type UsageTracker = {
   reserve(input: UsageReservationInput): Promise<UsageReservationResult>;
   logAiUsage(input: AiUsageLogInput): Promise<void>;
+};
+
+export type RateLimitInput = {
+  key: string;
+  occurredAt: Date;
+};
+
+export type RateLimitResult =
+  | {
+      allowed: true;
+    }
+  | {
+      allowed: false;
+      retryAfterSec: number;
+    };
+
+export type RateLimiter = {
+  check(input: RateLimitInput): Promise<RateLimitResult>;
 };
 
 export type IntakePersistence = {

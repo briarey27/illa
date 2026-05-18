@@ -79,6 +79,7 @@ export type EntriesWriteRepository = {
 };
 
 export type EntriesRoutesOptions = {
+  allowDevAuth: boolean;
   readRepository: EntriesReadRepository;
   writeRepository: EntriesWriteRepository;
 };
@@ -115,7 +116,11 @@ export async function registerEntriesRoutes(
   options: EntriesRoutesOptions
 ): Promise<void> {
   app.get<{ Querystring: EntriesQuery }>("/api/entries", async (request, reply) => {
-    const telegramId = requireTelegramId(request.query.telegramId, reply);
+    const telegramId = requireTelegramId(
+      request.query.telegramId,
+      reply,
+      options.allowDevAuth
+    );
 
     if (!telegramId.ok) {
       return telegramId.response;
@@ -138,7 +143,11 @@ export async function registerEntriesRoutes(
   app.get<{ Querystring: FinanceSummaryQuery }>(
     "/api/finance/summary",
     async (request, reply) => {
-      const telegramId = requireTelegramId(request.query.telegramId, reply);
+      const telegramId = requireTelegramId(
+        request.query.telegramId,
+        reply,
+        options.allowDevAuth
+      );
 
       if (!telegramId.ok) {
         return telegramId.response;
@@ -166,7 +175,11 @@ export async function registerEntriesRoutes(
     Params: EntryParams;
     Querystring: EntryPatchQuery;
   }>("/api/entries/:id", async (request, reply) => {
-    const telegramId = requireTelegramId(request.query.telegramId, reply);
+    const telegramId = requireTelegramId(
+      request.query.telegramId,
+      reply,
+      options.allowDevAuth
+    );
 
     if (!telegramId.ok) {
       return telegramId.response;
@@ -211,10 +224,20 @@ function serializeEntry(entry: EntryListItem) {
 
 function requireTelegramId(
   telegramId: string | undefined,
-  reply: FastifyReply
+  reply: FastifyReply,
+  allowDevAuth: boolean
 ):
   | { ok: true; value: string }
   | { ok: false; response: ReturnType<FastifyReply["send"]> } {
+  if (!allowDevAuth) {
+    return {
+      ok: false,
+      response: reply.code(403).send({
+        error: "dev Telegram auth is disabled"
+      })
+    };
+  }
+
   if (!telegramId) {
     return {
       ok: false,

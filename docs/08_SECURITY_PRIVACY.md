@@ -126,12 +126,12 @@ production secrets только в provider dashboard
 ## Beta checklist
 
 ```text
-[ ] /delete_me работает
-[ ] webhook secret validation включён
+[x] /delete_me работает
+[x] webhook secret validation включён
 [ ] raw audio не сохраняется
-[ ] logs redacted
-[ ] rate limits есть
-[ ] quotas есть
+[x] logs redacted
+[x] rate limits есть
+[x] quotas есть
 [ ] backups Postgres включены
 [ ] privacy text на лендинге/боте есть
 ```

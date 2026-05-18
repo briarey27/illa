@@ -10,6 +10,8 @@ import {
   type TelegramUpdate,
   type UsageQuotaExceededReason,
   type UsageTracker,
+  type RateLimiter,
+  type UserDeletionService,
   type VoiceTranscriptionService
 } from "./types.js";
 import { looksLikeTelegramCorrection } from "./correction-service.js";
@@ -22,8 +24,10 @@ const maxVoiceFileSizeBytes = 20 * 1024 * 1024;
 export type TelegramWebhookDependencies = {
   classifier: IntakeClassifier;
   correctionService: TelegramCorrectionService;
+  deletionService?: UserDeletionService;
   idempotencyStore: IdempotencyStore;
   persistence: IntakePersistence;
+  rateLimiter?: RateLimiter;
   telegramClient: TelegramClient;
   transcriber: VoiceTranscriptionService;
   usageTracker: UsageTracker;
@@ -114,6 +118,42 @@ async function processMessage(
   }
 
   const userTelegramId = getUserTelegramId(message);
+
+  if (dependencies.rateLimiter) {
+    const rateLimit = await dependencies.rateLimiter.check({
+      key: `telegram-user:${userTelegramId}`,
+      occurredAt: new Date()
+    });
+
+    if (!rateLimit.allowed) {
+      await dependencies.telegramClient.sendMessage({
+        chatId: message.chat.id,
+        text: `Слишком много сообщений. Попробуйте ещё раз через ${rateLimit.retryAfterSec} секунд.`
+      });
+      await dependencies.idempotencyStore.mark(idempotencyKey);
+      return;
+    }
+  }
+
+  if (message.text && isDeleteMeCommand(message.text)) {
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: "Это удалит все ваши данные Illa. Для подтверждения отправьте /delete_me confirm."
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
+  if (message.text && isDeleteMeConfirmation(message.text)) {
+    await dependencies.deletionService?.deleteByTelegramId(userTelegramId);
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: "Данные удалены."
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
   const quotaReservation = await dependencies.usageTracker.reserve({
     messageCount: 1,
     occurredAt: new Date(),
@@ -361,4 +401,12 @@ function createQuotaExceededMessage(reason: UsageQuotaExceededReason): string {
   return reason === "messages"
     ? "Лимит сообщений на месяц исчерпан."
     : "Лимит голосовых сообщений на месяц исчерпан.";
+}
+
+function isDeleteMeCommand(text: string): boolean {
+  return text.trim().toLowerCase() === "/delete_me";
+}
+
+function isDeleteMeConfirmation(text: string): boolean {
+  return text.trim().toLowerCase() === "/delete_me confirm";
 }

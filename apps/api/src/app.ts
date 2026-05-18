@@ -3,6 +3,7 @@ import {
   PrismaEntriesReadRepository,
   PrismaIntakeRepository,
   PrismaUsageQuotaRepository,
+  PrismaUserDeletionRepository,
   getPrismaClient,
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult,
@@ -22,6 +23,8 @@ import {
 import { RuleBasedTelegramCorrectionService } from "./telegram/correction-service.js";
 import { FallbackIntakeClassifier } from "./telegram/classifier.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
+import { InMemoryRateLimiter } from "./telegram/rate-limiter.js";
+import { createRedactedLoggerOptions } from "./security.js";
 import {
   registerTelegramWebhook,
   type TelegramWebhookDependencies
@@ -37,6 +40,7 @@ import {
 
 export type BuildAppOptions = FastifyServerOptions & {
   entries?: {
+    allowDevAuth?: boolean;
     readRepository?: EntriesReadRepository;
     writeRepository?: EntriesWriteRepository;
   };
@@ -111,9 +115,33 @@ class LazyPrismaUsageTracker {
   }
 }
 
+class LazyPrismaUserDeletionService {
+  private repository: PrismaUserDeletionRepository | null = null;
+
+  async deleteByTelegramId(telegramId: string): Promise<boolean> {
+    return this.getRepository().then((repository) =>
+      repository.deleteByTelegramId(telegramId)
+    );
+  }
+
+  private async getRepository(): Promise<PrismaUserDeletionRepository> {
+    if (!this.repository) {
+      this.repository = new PrismaUserDeletionRepository(await getPrismaClient());
+    }
+
+    return this.repository;
+  }
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const { entries, telegram, ...fastifyOptions } = options;
-  const app = fastify(fastifyOptions);
+  const app = fastify({
+    ...fastifyOptions,
+    logger:
+      fastifyOptions.logger === true
+        ? createRedactedLoggerOptions()
+        : fastifyOptions.logger
+  });
 
   app.get("/health", async () => ({
     service: "illa-api",
@@ -126,6 +154,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
   });
   void registerEntriesRoutes(app, {
+    allowDevAuth: entries?.allowDevAuth ?? process.env.NODE_ENV !== "production",
     readRepository: entries?.readRepository ?? createDefaultEntriesReadRepository(),
     writeRepository:
       entries?.writeRepository ?? createDefaultEntriesWriteRepository()
@@ -160,8 +189,13 @@ function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
       entriesReadRepository,
       entriesWriteRepository
     ),
+    deletionService: new LazyPrismaUserDeletionService(),
     idempotencyStore: new InMemoryIdempotencyStore(),
     persistence: new LazyPrismaIntakePersistence(),
+    rateLimiter: new InMemoryRateLimiter({
+      limit: 30,
+      windowMs: 60_000
+    }),
     telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),
     transcriber: new UnconfiguredVoiceTranscriptionService(),
     usageTracker: new LazyPrismaUsageTracker()

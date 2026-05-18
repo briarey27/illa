@@ -168,6 +168,29 @@ describe("entries API", () => {
     await app.close();
   });
 
+  it("rejects dev Telegram id auth in production mode", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        allowDevAuth: false,
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/entries?telegramId=70001"
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({
+      error: "dev Telegram auth is disabled"
+    });
+
+    await app.close();
+  });
+
   it("returns monthly finance summary", async () => {
     const repositories = createRepositories();
     const app = buildApp({
