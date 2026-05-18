@@ -195,6 +195,18 @@ MVP ограничения текущего шага:
 - Prisma Client is loaded lazily and must be generated before DB-backed webhook processing
 ```
 
+Текущий Task 05 implementation:
+
+```text
+POST /webhooks/telegram
+  -> accepts Telegram text and voice messages
+  -> voice messages are limited before transcription: 120 seconds and 20 MB
+  -> voice transcription is isolated behind VoiceTranscriptionService
+  -> MVP tests use mock transcription; real Telegram file download/OpenAI transcription is a later adapter
+  -> RawMessage stores transcript metadata: inputType=voice, transcribedText, voiceDurationSec
+  -> raw audio is not persisted
+```
+
 ## Время и timezone
 
 Правило:

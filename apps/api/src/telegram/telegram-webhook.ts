@@ -6,17 +6,21 @@ import {
   type IntakePersistence,
   type TelegramClient,
   type TelegramMessage,
-  type TelegramUpdate
+  type TelegramUpdate,
+  type VoiceTranscriptionService
 } from "./types.js";
 import { createIntakePersistenceInput, getUserTelegramId } from "./intake-mapper.js";
 
 const telegramSecretHeader = "x-telegram-bot-api-secret-token";
+const maxVoiceDurationSec = 120;
+const maxVoiceFileSizeBytes = 20 * 1024 * 1024;
 
 export type TelegramWebhookDependencies = {
   classifier: IntakeClassifier;
   idempotencyStore: IdempotencyStore;
   persistence: IntakePersistence;
   telegramClient: TelegramClient;
+  transcriber: VoiceTranscriptionService;
 };
 
 export type TelegramWebhookOptions = {
@@ -47,7 +51,7 @@ export async function registerTelegramWebhook(
         return secretValidation.response;
       }
 
-      const message = getTextMessage(request.body);
+      const message = getProcessableMessage(request.body);
 
       if (!message) {
         return reply.code(202).send({
@@ -56,7 +60,7 @@ export async function registerTelegramWebhook(
         });
       }
 
-      const processing = processTextMessage(
+      const processing = processMessage(
         request.body,
         message,
         options.dependencies
@@ -66,7 +70,7 @@ export async function registerTelegramWebhook(
             err: error,
             updateId: request.body.update_id
           },
-          "Telegram text intake failed"
+          "Telegram intake failed"
         );
       });
 
@@ -81,7 +85,7 @@ export async function registerTelegramWebhook(
   );
 }
 
-async function processTextMessage(
+async function processMessage(
   update: TelegramUpdate,
   message: TelegramMessage,
   dependencies: TelegramWebhookDependencies
@@ -92,8 +96,19 @@ async function processTextMessage(
     return;
   }
 
+  const intakeText = await resolveIntakeText(message, dependencies);
+
+  if (!intakeText.ok) {
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: intakeText.message
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
   const classifierOutput = await dependencies.classifier.classify({
-    text: message.text ?? "",
+    text: intakeText.text,
     userTelegramId: getUserTelegramId(message),
     language: message.from?.language_code,
     timezone: "Europe/Amsterdam",
@@ -101,7 +116,12 @@ async function processTextMessage(
   });
 
   await dependencies.persistence.createRawMessageWithEntries(
-    createIntakePersistenceInput(update, message, classifierOutput)
+    createIntakePersistenceInput(update, message, classifierOutput, {
+      inputType: intakeText.inputType,
+      text: intakeText.inputType === "text" ? intakeText.text : null,
+      transcribedText: intakeText.inputType === "voice" ? intakeText.text : null,
+      voiceDurationSec: intakeText.voiceDurationSec
+    })
   );
 
   await dependencies.idempotencyStore.mark(idempotencyKey);
@@ -119,12 +139,81 @@ export function buildTelegramIdempotencyKey(
   return `telegram:${update.update_id}:${message.message_id}`;
 }
 
-function getTextMessage(update: TelegramUpdate): TelegramMessage | null {
-  if (!update.message?.text) {
+function getProcessableMessage(update: TelegramUpdate): TelegramMessage | null {
+  if (!update.message?.text && !update.message?.voice) {
     return null;
   }
 
   return update.message;
+}
+
+type ResolvedIntakeText =
+  | {
+      ok: true;
+      inputType: "text";
+      text: string;
+      voiceDurationSec: null;
+    }
+  | {
+      ok: true;
+      inputType: "voice";
+      text: string;
+      voiceDurationSec: number;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+async function resolveIntakeText(
+  message: TelegramMessage,
+  dependencies: TelegramWebhookDependencies
+): Promise<ResolvedIntakeText> {
+  if (message.text) {
+    return {
+      ok: true,
+      inputType: "text",
+      text: message.text,
+      voiceDurationSec: null
+    };
+  }
+
+  if (!message.voice) {
+    return {
+      ok: false,
+      message: "Не смог разобрать сообщение."
+    };
+  }
+
+  if (message.voice.duration > maxVoiceDurationSec) {
+    return {
+      ok: false,
+      message: `Голосовое слишком длинное. Сейчас лимит ${maxVoiceDurationSec} секунд.`
+    };
+  }
+
+  if (
+    typeof message.voice.file_size === "number" &&
+    message.voice.file_size > maxVoiceFileSizeBytes
+  ) {
+    return {
+      ok: false,
+      message: "Голосовой файл слишком большой. Сейчас лимит 20 MB."
+    };
+  }
+
+  const transcription = await dependencies.transcriber.transcribeVoice({
+    fileId: message.voice.file_id,
+    durationSec: message.voice.duration,
+    fileSizeBytes: message.voice.file_size ?? null
+  });
+
+  return {
+    ok: true,
+    inputType: "voice",
+    text: transcription.text,
+    voiceDurationSec: message.voice.duration
+  };
 }
 
 function validateSecret(

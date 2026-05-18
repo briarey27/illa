@@ -22,11 +22,20 @@ export type TelegramMessage = {
   chat: TelegramChat;
   from?: TelegramUser;
   text?: string;
+  voice?: TelegramVoice;
 };
 
 export type TelegramUpdate = {
   update_id: number;
   message?: TelegramMessage;
+};
+
+export type TelegramVoice = {
+  duration: number;
+  file_id: string;
+  file_unique_id?: string;
+  mime_type?: string;
+  file_size?: number;
 };
 
 export type TelegramSendMessageInput = {
@@ -48,6 +57,20 @@ export type IntakeClassifierInput = {
 
 export type IntakeClassifier = {
   classify(input: IntakeClassifierInput): Promise<IntakeOutput>;
+};
+
+export type VoiceTranscriptionInput = {
+  fileId: string;
+  durationSec: number;
+  fileSizeBytes: number | null;
+};
+
+export type VoiceTranscriptionResult = {
+  text: string;
+};
+
+export type VoiceTranscriptionService = {
+  transcribeVoice(input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult>;
 };
 
 export type IntakePersistence = {

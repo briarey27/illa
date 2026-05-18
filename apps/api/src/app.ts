@@ -14,6 +14,7 @@ import {
   type TelegramWebhookDependencies
 } from "./telegram/telegram-webhook.js";
 import { TelegramBotClient } from "./telegram/telegram-client.js";
+import { type VoiceTranscriptionInput, type VoiceTranscriptionResult } from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
   telegram?: {
@@ -36,6 +37,12 @@ class LazyPrismaIntakePersistence {
     }
 
     return this.repository.createRawMessageWithEntries(input);
+  }
+}
+
+class UnconfiguredVoiceTranscriptionService {
+  async transcribeVoice(_input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult> {
+    throw new Error("Voice transcription service is not configured");
   }
 }
 
@@ -62,6 +69,7 @@ function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
     classifier: new FallbackIntakeClassifier(),
     idempotencyStore: new InMemoryIdempotencyStore(),
     persistence: new LazyPrismaIntakePersistence(),
-    telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN)
+    telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),
+    transcriber: new UnconfiguredVoiceTranscriptionService()
   };
 }

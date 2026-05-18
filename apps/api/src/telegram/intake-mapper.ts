@@ -6,12 +6,21 @@ import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE, type IntakeOutput } from "@illa/sha
 
 import { type TelegramMessage, type TelegramUpdate } from "./types.js";
 
+export type IntakePersistenceInputOptions = {
+  inputType?: "text" | "voice";
+  text?: string | null;
+  transcribedText?: string | null;
+  voiceDurationSec?: number | null;
+};
+
 export function createIntakePersistenceInput(
   update: TelegramUpdate,
   message: TelegramMessage,
-  classifierOutput: IntakeOutput
+  classifierOutput: IntakeOutput,
+  options: IntakePersistenceInputOptions = {}
 ): CreateRawMessageWithEntriesInput {
   const userTelegramId = getUserTelegramId(message);
+  const inputType = options.inputType ?? "text";
 
   return {
     user: {
@@ -24,8 +33,10 @@ export function createIntakePersistenceInput(
       source: "telegram",
       telegramUpdateId: String(update.update_id),
       telegramMessageId: String(message.message_id),
-      inputType: "text",
-      rawText: message.text ?? null
+      inputType,
+      rawText: options.text ?? message.text ?? null,
+      transcribedText: options.transcribedText ?? null,
+      voiceDurationSec: options.voiceDurationSec ?? null
     },
     entries: classifierOutput.items.map(mapItemToEntry)
   };

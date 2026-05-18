@@ -10,6 +10,7 @@ import { InMemoryIdempotencyStore } from "./idempotency.js";
 import {
   type IntakeClassifier,
   type IntakePersistence,
+  type VoiceTranscriptionService,
   type TelegramClient,
   type TelegramUpdate
 } from "./types.js";
@@ -81,6 +82,31 @@ function createTelegramUpdate(): TelegramUpdate {
   };
 }
 
+function createTelegramVoiceUpdate(overrides: Partial<NonNullable<TelegramUpdate["message"]>["voice"]> = {}): TelegramUpdate {
+  return {
+    update_id: 1003,
+    message: {
+      message_id: 503,
+      chat: {
+        id: 90001,
+        type: "private"
+      },
+      from: {
+        id: 70001,
+        first_name: "Slava",
+        language_code: "ru"
+      },
+      voice: {
+        duration: 12,
+        file_id: "voice-file-id",
+        file_unique_id: "voice-file-unique-id",
+        file_size: 128_000,
+        ...overrides
+      }
+    }
+  };
+}
+
 function createTestDependencies(): {
   classifier: IntakeClassifier;
   classifierOutput: IntakeOutput;
@@ -88,10 +114,13 @@ function createTestDependencies(): {
   persistence: IntakePersistence;
   telegramClient: TelegramClient;
   sentMessages: Array<{ chatId: number | string; text: string }>;
+  transcriber: VoiceTranscriptionService;
+  transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }>;
 } {
   const classifierOutput = createClassifierOutput();
   const persistedInputs: CreateRawMessageWithEntriesInput[] = [];
   const sentMessages: Array<{ chatId: number | string; text: string }> = [];
+  const transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }> = [];
 
   const classifier = {
     classify: vi.fn(async () => classifierOutput)
@@ -127,13 +156,25 @@ function createTestDependencies(): {
     }
   } satisfies TelegramClient;
 
+  const transcriber = {
+    async transcribeVoice(input) {
+      transcriptions.push(input);
+
+      return {
+        text: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу"
+      };
+    }
+  } satisfies VoiceTranscriptionService;
+
   return {
     classifier,
     classifierOutput,
     persistedInputs,
     persistence,
     sentMessages,
-    telegramClient
+    telegramClient,
+    transcriber,
+    transcriptions
   };
 }
 
@@ -151,6 +192,7 @@ describe("POST /webhooks/telegram", () => {
           classifier: dependencies.classifier,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
           telegramClient: dependencies.telegramClient
         },
         secretToken
@@ -183,6 +225,7 @@ describe("POST /webhooks/telegram", () => {
           classifier: dependencies.classifier,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
           telegramClient: dependencies.telegramClient
         },
         secretToken
@@ -259,6 +302,7 @@ describe("POST /webhooks/telegram", () => {
           classifier: dependencies.classifier,
           idempotencyStore,
           persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
           telegramClient: dependencies.telegramClient
         },
         secretToken
@@ -293,6 +337,7 @@ describe("POST /webhooks/telegram", () => {
           classifier: dependencies.classifier,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
           telegramClient: dependencies.telegramClient
         },
         secretToken
@@ -325,6 +370,147 @@ describe("POST /webhooks/telegram", () => {
     expect(dependencies.classifier.classify).not.toHaveBeenCalled();
     expect(dependencies.persistedInputs).toHaveLength(0);
     expect(dependencies.sentMessages).toHaveLength(0);
+
+    await app.close();
+  });
+
+  it("transcribes voice updates, classifies transcript, persists transcript metadata, and confirms", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVoiceUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toEqual([
+      {
+        durationSec: 12,
+        fileId: "voice-file-id",
+        fileSizeBytes: 128_000
+      }
+    ]);
+    expect(dependencies.classifier.classify).toHaveBeenCalledWith({
+      text: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу",
+      userTelegramId: "70001",
+      language: "ru",
+      timezone: "Europe/Amsterdam",
+      defaultCurrency: "EUR"
+    });
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.persistedInputs[0]).toMatchObject({
+      rawMessage: {
+        inputType: "voice",
+        rawText: null,
+        transcribedText: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу",
+        voiceDurationSec: 12
+      }
+    });
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Сохранил записей: 2."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rejects voice updates that exceed MVP duration limit without transcribing", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVoiceUpdate({
+        duration: 121
+      })
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toHaveLength(0);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Голосовое слишком длинное. Сейчас лимит 120 секунд."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rejects voice updates that exceed Telegram bot download size limit without transcribing", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVoiceUpdate({
+        file_size: 20 * 1024 * 1024 + 1
+      })
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toHaveLength(0);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Голосовой файл слишком большой. Сейчас лимит 20 MB."
+      }
+    ]);
 
     await app.close();
   });
