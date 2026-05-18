@@ -78,11 +78,16 @@ pnpm prisma:studio
 pnpm dev
 ```
 
-Ожидаемые endpoint'ы:
+Endpoint'ы текущего MVP-этапа:
 
 ```text
 GET  /health
 POST /webhooks/telegram
+```
+
+Планируемые endpoint'ы следующих этапов:
+
+```text
 GET  /api/me
 GET  /api/entries
 GET  /api/finance/summary
@@ -211,6 +216,16 @@ curl -sS http://localhost:5173/ | rg "<title>Illa</title>|/src/main.tsx"
 ### Sandbox блокирует install или dev server
 
 В Codex sandbox могут падать сетевые команды с `ENOTFOUND registry.npmjs.org`, а локальные dev servers с `listen EPERM`. Это не ошибка проекта. Повтори команду с разрешением на сеть или local server sockets.
+
+### Prisma Client не найден после пересборки node_modules
+
+Если после `pnpm install` рантайм жалуется на `.prisma/client/default`, выполни:
+
+```bash
+pnpm prisma:generate
+```
+
+В API Prisma Client импортируется лениво: health endpoint и unit tests не требуют сгенерированного клиента, но реальный DB-backed webhook требует успешного `prisma generate` и доступного `DATABASE_URL`.
 
 ### Webhook не приходит
 

@@ -1,0 +1,331 @@
+import {
+  type CreateRawMessageWithEntriesInput,
+  type CreateRawMessageWithEntriesResult
+} from "@illa/database";
+import { type IntakeOutput } from "@illa/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { buildApp } from "../app.js";
+import { InMemoryIdempotencyStore } from "./idempotency.js";
+import {
+  type IntakeClassifier,
+  type IntakePersistence,
+  type TelegramClient,
+  type TelegramUpdate
+} from "./types.js";
+
+const secretToken = "test-secret";
+
+function createClassifierOutput(): IntakeOutput {
+  return {
+    schema_version: "1.0",
+    language: "ru",
+    items: [
+      {
+        client_item_id: "item-1",
+        type: "expense",
+        title: "продукты",
+        description: null,
+        amount: "38.00",
+        currency: "EUR",
+        category: "groceries",
+        tags: [],
+        occurred_at: null,
+        due_at: null,
+        timezone: "Europe/Amsterdam",
+        status: "done",
+        source_span: "Потратил 38 евро на продукты",
+        confidence: 0.94,
+        needs_confirmation: false,
+        metadata: {}
+      },
+      {
+        client_item_id: "item-2",
+        type: "reminder",
+        title: "позвонить врачу",
+        description: null,
+        amount: null,
+        currency: null,
+        category: null,
+        tags: [],
+        occurred_at: null,
+        due_at: "2026-05-19T09:00:00.000Z",
+        timezone: "Europe/Amsterdam",
+        status: "scheduled",
+        source_span: "завтра в 11 позвонить врачу",
+        confidence: 0.88,
+        needs_confirmation: false,
+        metadata: {}
+      }
+    ],
+    clarifying_question: null
+  };
+}
+
+function createTelegramUpdate(): TelegramUpdate {
+  return {
+    update_id: 1001,
+    message: {
+      message_id: 501,
+      chat: {
+        id: 90001,
+        type: "private"
+      },
+      from: {
+        id: 70001,
+        first_name: "Slava",
+        language_code: "ru"
+      },
+      text: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу"
+    }
+  };
+}
+
+function createTestDependencies(): {
+  classifier: IntakeClassifier;
+  classifierOutput: IntakeOutput;
+  persistedInputs: CreateRawMessageWithEntriesInput[];
+  persistence: IntakePersistence;
+  telegramClient: TelegramClient;
+  sentMessages: Array<{ chatId: number | string; text: string }>;
+} {
+  const classifierOutput = createClassifierOutput();
+  const persistedInputs: CreateRawMessageWithEntriesInput[] = [];
+  const sentMessages: Array<{ chatId: number | string; text: string }> = [];
+
+  const classifier = {
+    classify: vi.fn(async () => classifierOutput)
+  } satisfies IntakeClassifier;
+
+  const persistence = {
+    async createRawMessageWithEntries(input) {
+      persistedInputs.push(input);
+
+      return {
+        user: {
+          id: "user_1",
+          telegramId: input.user.telegramId
+        },
+        rawMessage: {
+          id: "raw_1",
+          userId: "user_1"
+        },
+        entries: input.entries.map((entry, index) => ({
+          id: `entry_${index + 1}`,
+          rawMessageId: "raw_1",
+          title: entry.title,
+          type: entry.type,
+          userId: "user_1"
+        }))
+      } satisfies CreateRawMessageWithEntriesResult;
+    }
+  } satisfies IntakePersistence;
+
+  const telegramClient = {
+    async sendMessage(input) {
+      sentMessages.push(input);
+    }
+  } satisfies TelegramClient;
+
+  return {
+    classifier,
+    classifierOutput,
+    persistedInputs,
+    persistence,
+    sentMessages,
+    telegramClient
+  };
+}
+
+describe("POST /webhooks/telegram", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rejects requests with an invalid secret token", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": "wrong"
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toHaveLength(0);
+
+    await app.close();
+  });
+
+  it("classifies text updates, persists RawMessage with Entries, and confirms", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toEqual({
+      ok: true
+    });
+    expect(dependencies.classifier.classify).toHaveBeenCalledWith({
+      text: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу",
+      userTelegramId: "70001",
+      language: "ru",
+      timezone: "Europe/Amsterdam",
+      defaultCurrency: "EUR"
+    });
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.persistedInputs[0]).toMatchObject({
+      user: {
+        telegramId: "70001",
+        timezone: "Europe/Amsterdam",
+        defaultCurrency: "EUR",
+        language: "ru"
+      },
+      rawMessage: {
+        source: "telegram",
+        telegramUpdateId: "1001",
+        telegramMessageId: "501",
+        inputType: "text",
+        rawText: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу"
+      }
+    });
+    expect(dependencies.persistedInputs[0]?.entries).toHaveLength(2);
+    expect(dependencies.persistedInputs[0]?.entries[0]).toMatchObject({
+      amount: "38.00",
+      currency: "EUR",
+      needsConfirmation: false,
+      title: "продукты",
+      type: "expense"
+    });
+    expect(dependencies.persistedInputs[0]?.entries[1]).toMatchObject({
+      dueAt: new Date("2026-05-19T09:00:00.000Z"),
+      status: "scheduled",
+      title: "позвонить врачу",
+      type: "reminder"
+    });
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Сохранил записей: 2."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("does not process duplicate updates twice", async () => {
+    const dependencies = createTestDependencies();
+    const idempotencyStore = new InMemoryIdempotencyStore();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore,
+          persistence: dependencies.persistence,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const request = {
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    } as const;
+
+    expect((await app.inject(request)).statusCode).toBe(202);
+    expect((await app.inject(request)).statusCode).toBe(202);
+
+    expect(dependencies.classifier.classify).toHaveBeenCalledTimes(1);
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.sentMessages).toHaveLength(1);
+
+    await app.close();
+  });
+
+  it("acknowledges non-text updates without processing", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: {
+        update_id: 1002,
+        message: {
+          message_id: 502,
+          chat: {
+            id: 90001,
+            type: "private"
+          }
+        }
+      }
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toEqual({
+      ok: true,
+      ignored: true
+    });
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toHaveLength(0);
+
+    await app.close();
+  });
+});

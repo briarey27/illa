@@ -174,6 +174,27 @@ Telegram update
   -> log usage/cost
 ```
 
+Текущий Task 04 implementation:
+
+```text
+POST /webhooks/telegram
+  -> validate x-telegram-bot-api-secret-token
+  -> ignore non-text updates with 202
+  -> idempotency key: telegram:{update_id}:{message_id}
+  -> classify text through IntakeClassifier interface
+  -> persist User + RawMessage + Entries through IntakePersistence interface
+  -> send Telegram confirmation message
+```
+
+MVP ограничения текущего шага:
+
+```text
+- processing is fire-and-forget by default, tests can await it explicitly
+- idempotency store is in-memory; database unique constraints still protect RawMessage duplicates
+- classifier implementation is a fallback stub until real OpenAI structured output integration
+- Prisma Client is loaded lazily and must be generated before DB-backed webhook processing
+```
+
 ## Время и timezone
 
 Правило:

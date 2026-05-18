@@ -1,0 +1,146 @@
+openapi: 3.1.0
+info:
+  title: Illa API
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      summary: API health check
+      responses:
+        "200":
+          description: API is healthy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - service
+                  - status
+                properties:
+                  service:
+                    type: string
+                    const: illa-api
+                  status:
+                    type: string
+                    const: ok
+  /webhooks/telegram:
+    post:
+      summary: Telegram webhook intake endpoint
+      parameters:
+        - name: x-telegram-bot-api-secret-token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramUpdate"
+      responses:
+        "202":
+          description: Update accepted or intentionally ignored.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AcceptedResponse"
+                  - $ref: "#/components/schemas/IgnoredResponse"
+        "401":
+          description: Webhook secret token is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Webhook secret token is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    AcceptedResponse:
+      type: object
+      required:
+        - ok
+      properties:
+        ok:
+          type: boolean
+          const: true
+      additionalProperties: false
+    IgnoredResponse:
+      type: object
+      required:
+        - ok
+        - ignored
+      properties:
+        ok:
+          type: boolean
+          const: true
+        ignored:
+          type: boolean
+          const: true
+      additionalProperties: false
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+      additionalProperties: false
+    TelegramUpdate:
+      type: object
+      required:
+        - update_id
+      properties:
+        update_id:
+          type: integer
+        message:
+          $ref: "#/components/schemas/TelegramMessage"
+      additionalProperties: true
+    TelegramMessage:
+      type: object
+      required:
+        - message_id
+        - chat
+      properties:
+        message_id:
+          type: integer
+        date:
+          type: integer
+        chat:
+          $ref: "#/components/schemas/TelegramChat"
+        from:
+          $ref: "#/components/schemas/TelegramUser"
+        text:
+          type: string
+      additionalProperties: true
+    TelegramChat:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          oneOf:
+            - type: integer
+            - type: string
+        type:
+          type: string
+      additionalProperties: true
+    TelegramUser:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+        is_bot:
+          type: boolean
+        first_name:
+          type: string
+        language_code:
+          type: string
+      additionalProperties: true

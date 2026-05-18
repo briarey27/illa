@@ -48,6 +48,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@illa/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@illa/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       fastify:
         specifier: ^5.8.5
         version: 5.8.5

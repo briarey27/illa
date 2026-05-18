@@ -1,11 +1,21 @@
-import { PrismaClient } from "@prisma/client";
+import { type IntakeDatabaseClient } from "./intake-repository.js";
 
 const globalForPrisma = globalThis as typeof globalThis & {
-  illaPrisma?: PrismaClient;
+  illaPrisma?: IntakeDatabaseClient;
 };
 
-export const prisma = globalForPrisma.illaPrisma ?? new PrismaClient();
+type PrismaClientModule = {
+  PrismaClient: new () => IntakeDatabaseClient;
+};
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.illaPrisma = prisma;
+export async function getPrismaClient(): Promise<IntakeDatabaseClient> {
+  if (!globalForPrisma.illaPrisma) {
+    const prismaModule = (await import(
+      "@prisma/client"
+    )) as unknown as PrismaClientModule;
+
+    globalForPrisma.illaPrisma = new prismaModule.PrismaClient();
+  }
+
+  return globalForPrisma.illaPrisma;
 }
