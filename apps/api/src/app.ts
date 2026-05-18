@@ -18,6 +18,7 @@ import {
   type ListEntriesInput,
   type EntryListItem
 } from "./entries/entries-routes.js";
+import { RuleBasedTelegramCorrectionService } from "./telegram/correction-service.js";
 import { FallbackIntakeClassifier } from "./telegram/classifier.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
 import {
@@ -123,8 +124,15 @@ function createDefaultEntriesWriteRepository(): EntriesWriteRepository {
 }
 
 function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
+  const entriesReadRepository = createDefaultEntriesReadRepository();
+  const entriesWriteRepository = createDefaultEntriesWriteRepository();
+
   return {
     classifier: new FallbackIntakeClassifier(),
+    correctionService: new RuleBasedTelegramCorrectionService(
+      entriesReadRepository,
+      entriesWriteRepository
+    ),
     idempotencyStore: new InMemoryIdempotencyStore(),
     persistence: new LazyPrismaIntakePersistence(),
     telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),

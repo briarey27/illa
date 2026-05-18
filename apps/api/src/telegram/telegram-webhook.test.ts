@@ -10,6 +10,7 @@ import { InMemoryIdempotencyStore } from "./idempotency.js";
 import {
   type IntakeClassifier,
   type IntakePersistence,
+  type TelegramCorrectionService,
   type VoiceTranscriptionService,
   type TelegramClient,
   type TelegramUpdate
@@ -110,6 +111,11 @@ function createTelegramVoiceUpdate(overrides: Partial<NonNullable<TelegramUpdate
 function createTestDependencies(): {
   classifier: IntakeClassifier;
   classifierOutput: IntakeOutput;
+  correctionApplications: Array<{
+    text: string;
+    userTelegramId: string;
+  }>;
+  correctionService: TelegramCorrectionService;
   persistedInputs: CreateRawMessageWithEntriesInput[];
   persistence: IntakePersistence;
   telegramClient: TelegramClient;
@@ -119,6 +125,10 @@ function createTestDependencies(): {
 } {
   const classifierOutput = createClassifierOutput();
   const persistedInputs: CreateRawMessageWithEntriesInput[] = [];
+  const correctionApplications: Array<{
+    text: string;
+    userTelegramId: string;
+  }> = [];
   const sentMessages: Array<{ chatId: number | string; text: string }> = [];
   const transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }> = [];
 
@@ -166,9 +176,37 @@ function createTestDependencies(): {
     }
   } satisfies VoiceTranscriptionService;
 
+  const correctionService = {
+    async applyCorrection(input) {
+      correctionApplications.push(input);
+
+      return {
+        after: {
+          id: "entry_1",
+          needsConfirmation: false,
+          status: "done",
+          title: "продукты",
+          type: "income"
+        },
+        before: {
+          id: "entry_1",
+          needsConfirmation: false,
+          status: "done",
+          title: "продукты",
+          type: "expense"
+        },
+        correction: {
+          id: "correction_1"
+        }
+      };
+    }
+  } satisfies TelegramCorrectionService;
+
   return {
     classifier,
     classifierOutput,
+    correctionApplications,
+    correctionService,
     persistedInputs,
     persistence,
     sentMessages,
@@ -190,6 +228,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -223,6 +262,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -300,6 +340,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore,
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -335,6 +376,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -374,6 +416,66 @@ describe("POST /webhooks/telegram", () => {
     await app.close();
   });
 
+  it("applies a Telegram correction message without classifying it as new intake", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: {
+        update_id: 1004,
+        message: {
+          message_id: 504,
+          chat: {
+            id: 90001,
+            type: "private"
+          },
+          from: {
+            id: 70001,
+            first_name: "Slava",
+            language_code: "ru"
+          },
+          text: "нет, это не расход, это доход"
+        }
+      }
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.correctionApplications).toEqual([
+      {
+        text: "нет, это не расход, это доход",
+        userTelegramId: "70001"
+      }
+    ]);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Исправил: продукты теперь income."
+      }
+    ]);
+
+    await app.close();
+  });
+
   it("transcribes voice updates, classifies transcript, persists transcript metadata, and confirms", async () => {
     const dependencies = createTestDependencies();
     const app = buildApp({
@@ -381,6 +483,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -440,6 +543,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
@@ -481,6 +585,7 @@ describe("POST /webhooks/telegram", () => {
         awaitProcessing: true,
         dependencies: {
           classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,

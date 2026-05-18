@@ -1,4 +1,6 @@
 import {
+  type EntryStatus,
+  type EntryType,
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult
 } from "@illa/database";
@@ -61,6 +63,31 @@ export type IntakeClassifierInput = {
 
 export type IntakeClassifier = {
   classify(input: IntakeClassifierInput): Promise<IntakeOutput>;
+};
+
+export type TelegramCorrectionInput = {
+  text: string;
+  userTelegramId: string;
+};
+
+export type TelegramCorrectionSnapshot = {
+  id: string;
+  needsConfirmation: boolean;
+  status: EntryStatus;
+  title: string;
+  type: EntryType;
+};
+
+export type TelegramCorrectionResult = {
+  before: TelegramCorrectionSnapshot;
+  after: TelegramCorrectionSnapshot;
+  correction: {
+    id: string;
+  };
+} | null;
+
+export type TelegramCorrectionService = {
+  applyCorrection(input: TelegramCorrectionInput): Promise<TelegramCorrectionResult>;
 };
 
 export type VoiceTranscriptionInput = {

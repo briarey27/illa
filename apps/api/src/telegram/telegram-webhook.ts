@@ -4,11 +4,13 @@ import {
   type IdempotencyStore,
   type IntakeClassifier,
   type IntakePersistence,
+  type TelegramCorrectionService,
   type TelegramClient,
   type TelegramMessage,
   type TelegramUpdate,
   type VoiceTranscriptionService
 } from "./types.js";
+import { looksLikeTelegramCorrection } from "./correction-service.js";
 import { createIntakePersistenceInput, getUserTelegramId } from "./intake-mapper.js";
 
 const telegramSecretHeader = "x-telegram-bot-api-secret-token";
@@ -17,6 +19,7 @@ const maxVoiceFileSizeBytes = 20 * 1024 * 1024;
 
 export type TelegramWebhookDependencies = {
   classifier: IntakeClassifier;
+  correctionService: TelegramCorrectionService;
   idempotencyStore: IdempotencyStore;
   persistence: IntakePersistence;
   telegramClient: TelegramClient;
@@ -104,6 +107,26 @@ async function processMessage(
       text: intakeText.message
     });
     await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
+  if (
+    intakeText.inputType === "text" &&
+    looksLikeTelegramCorrection(intakeText.text)
+  ) {
+    const correction = await dependencies.correctionService.applyCorrection({
+      text: intakeText.text,
+      userTelegramId: getUserTelegramId(message)
+    });
+
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: correction
+        ? `Исправил: ${correction.after.title} теперь ${correction.after.type}.`
+        : "Не нашёл запись для исправления."
+    });
     return;
   }
 

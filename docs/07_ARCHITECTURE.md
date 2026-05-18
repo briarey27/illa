@@ -234,6 +234,12 @@ PATCH /api/entries/:id
 Mini App
   -> provides quick "Mark income" correction for expense rows
   -> calls PATCH /api/entries/:id and updates local UI optimistically
+
+Telegram correction
+  -> detects simple correction phrases before classifier
+  -> examples: "нет, это не расход, это доход", "отметь последнее как доход"
+  -> applies rule-based patch to recent user entries
+  -> writes the same Correction event through the entry correction repository
 ```
 
 ## Время и timezone
