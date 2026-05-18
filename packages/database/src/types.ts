@@ -21,6 +21,14 @@ export type EntryType = (typeof entryTypes)[number];
 export const entryStatuses = ["open", "done", "scheduled", "archived"] as const;
 export type EntryStatus = (typeof entryStatuses)[number];
 
+export const reminderDeliveryStatuses = [
+  "pending",
+  "sent",
+  "failed",
+  "cancelled"
+] as const;
+export type ReminderDeliveryStatus = (typeof reminderDeliveryStatuses)[number];
+
 export type JsonObject = Record<string, unknown>;
 
 export type IntakeUserInput = {
@@ -83,4 +91,30 @@ export type CreateRawMessageWithEntriesResult = {
   user: PersistedUser;
   rawMessage: PersistedRawMessage;
   entries: PersistedEntry[];
+};
+
+export type ReminderDeliveryCreateInput = {
+  entryId: string;
+  userId: string;
+  status: ReminderDeliveryStatus;
+  dueAt: Date;
+};
+
+export type ReminderDeliveryRecord = {
+  id: string;
+  entryId: string;
+  userId: string;
+  status: ReminderDeliveryStatus;
+  dueAt: Date;
+  deliveredAt?: Date | null;
+  telegramMessageId?: string | null;
+  error?: string | null;
+  entry: {
+    id: string;
+    title: string;
+  };
+  user: {
+    id: string;
+    telegramId: string | null;
+  };
 };

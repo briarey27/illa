@@ -207,6 +207,21 @@ POST /webhooks/telegram
   -> raw audio is not persisted
 ```
 
+Текущий Task 06 implementation:
+
+```text
+Intake persistence
+  -> creates ReminderDelivery(status=pending) for reminder entries with dueAt
+
+Reminder worker
+  -> polling worker, no Redis/queue yet
+  -> finds pending ReminderDelivery rows with dueAt <= now
+  -> sends Telegram message: "Напоминание: <entry.title>"
+  -> marks delivery sent with deliveredAt and telegramMessageId
+  -> marks failed on Telegram/send errors
+  -> does not send already sent/failed/cancelled deliveries again
+```
+
 ## Время и timezone
 
 Правило:

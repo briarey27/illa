@@ -4,11 +4,15 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 
 describe("App", () => {
-  it("renders the MVP shell", () => {
+  it("renders Mini App tabs, entries, and finance summary", () => {
     const html = renderToStaticMarkup(<App />);
 
-    expect(html).toContain("Illa MVP");
+    expect(html).toContain("Today");
+    expect(html).toContain("All Entries");
     expect(html).toContain("Today");
     expect(html).toContain("Finance");
+    expect(html).toContain("позвонить врачу");
+    expect(html).toContain("продукты");
+    expect(html).toContain("Net");
   });
 });

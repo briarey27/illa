@@ -5,7 +5,8 @@ import {
   type PersistedEntry,
   type PersistedRawMessage,
   type PersistedUser,
-  type RawMessageCreateInput
+  type RawMessageCreateInput,
+  type ReminderDeliveryCreateInput
 } from "./types.js";
 
 type UserUpsertArgs = {
@@ -38,6 +39,10 @@ type EntryCreateArgs = {
   };
 };
 
+type ReminderDeliveryCreateArgs = {
+  data: ReminderDeliveryCreateInput;
+};
+
 export type IntakeTransactionClient = {
   user: {
     upsert(args: UserUpsertArgs): Promise<PersistedUser>;
@@ -47,6 +52,9 @@ export type IntakeTransactionClient = {
   };
   entry: {
     create(args: EntryCreateArgs): Promise<PersistedEntry>;
+  };
+  reminderDelivery: {
+    create(args: ReminderDeliveryCreateArgs): Promise<unknown>;
   };
 };
 
@@ -111,12 +119,25 @@ export class PrismaIntakeRepository {
     rawMessageId: string,
     entry: EntryCreateInput
   ): Promise<PersistedEntry> {
-    return transaction.entry.create({
+    const persistedEntry = await transaction.entry.create({
       data: {
         ...entry,
         userId,
         rawMessageId
       }
     });
+
+    if (entry.type === "reminder" && entry.dueAt) {
+      await transaction.reminderDelivery.create({
+        data: {
+          dueAt: entry.dueAt,
+          entryId: persistedEntry.id,
+          status: "pending",
+          userId
+        }
+      });
+    }
+
+    return persistedEntry;
   }
 }

@@ -7,6 +7,7 @@ import {
 } from "./intake-repository.js";
 import {
   type PersistedEntry,
+  type ReminderDeliveryCreateInput,
   type PersistedRawMessage,
   type PersistedUser
 } from "./types.js";
@@ -15,11 +16,13 @@ function createFakeDatabase(): {
   database: IntakeDatabaseClient;
   entries: PersistedEntry[];
   rawMessages: PersistedRawMessage[];
+  reminderDeliveries: ReminderDeliveryCreateInput[];
   users: PersistedUser[];
 } {
   const users: PersistedUser[] = [];
   const rawMessages: PersistedRawMessage[] = [];
   const entries: PersistedEntry[] = [];
+  const reminderDeliveries: ReminderDeliveryCreateInput[] = [];
 
   const transaction: IntakeTransactionClient = {
     user: {
@@ -62,6 +65,15 @@ function createFakeDatabase(): {
         entries.push(entry);
         return entry;
       }
+    },
+    reminderDelivery: {
+      async create(args) {
+        reminderDeliveries.push(args.data);
+        return {
+          id: `delivery_${reminderDeliveries.length}`,
+          ...args.data
+        };
+      }
     }
   };
 
@@ -73,6 +85,7 @@ function createFakeDatabase(): {
     },
     entries,
     rawMessages,
+    reminderDeliveries,
     users
   };
 }
@@ -135,6 +148,14 @@ describe("PrismaIntakeRepository", () => {
       "expense",
       "reminder",
       "watchlist"
+    ]);
+    expect(fake.reminderDeliveries).toEqual([
+      {
+        dueAt: new Date("2026-05-19T09:00:00.000Z"),
+        entryId: "entry_2",
+        status: "pending",
+        userId: result.user.id
+      }
     ]);
   });
 

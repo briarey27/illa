@@ -1,0 +1,164 @@
+import { type EntryStatus, type EntryType } from "./types.js";
+
+export type ReadEntryRecord = {
+  id: string;
+  type: EntryType;
+  title: string;
+  status: EntryStatus;
+  dueAt: Date | null;
+  amount: string | null;
+  currency: string | null;
+  needsConfirmation: boolean;
+  createdAt: Date;
+};
+
+type DatabaseEntryRecord = Omit<ReadEntryRecord, "amount"> & {
+  amount: string | { toString(): string } | null;
+};
+
+type EntryFindManyArgs = {
+  where: {
+    user: {
+      telegramId: string;
+    };
+    type?: EntryType | { in: EntryType[] };
+    status?: EntryStatus;
+    createdAt?: {
+      gte: Date;
+      lt: Date;
+    };
+  };
+  orderBy: {
+    createdAt: "desc";
+  };
+  take?: number;
+  select: {
+    id: true;
+    type: true;
+    title: true;
+    status: true;
+    dueAt: true;
+    amount: true;
+    currency: true;
+    needsConfirmation: true;
+    createdAt: true;
+  };
+};
+
+export type EntriesReadDatabaseClient = {
+  entry: {
+    findMany(args: EntryFindManyArgs): Promise<DatabaseEntryRecord[]>;
+  };
+};
+
+export type ListEntriesInput = {
+  telegramId: string;
+  type?: EntryType;
+  status?: EntryStatus;
+  limit: number;
+};
+
+export type FinanceSummaryInput = {
+  telegramId: string;
+  from: Date;
+  to: Date;
+};
+
+export type FinanceSummary = {
+  currency: string;
+  expense: string;
+  income: string;
+  net: string;
+};
+
+export class PrismaEntriesReadRepository {
+  constructor(private readonly database: EntriesReadDatabaseClient) {}
+
+  async listEntries(input: ListEntriesInput): Promise<ReadEntryRecord[]> {
+    const entries = await this.database.entry.findMany({
+      where: {
+        status: input.status,
+        type: input.type,
+        user: {
+          telegramId: input.telegramId
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: input.limit,
+      select: selectEntryFields()
+    });
+
+    return entries.map(normalizeEntry);
+  }
+
+  async summarizeFinance(input: FinanceSummaryInput): Promise<FinanceSummary> {
+    const entries = (await this.database.entry.findMany({
+      where: {
+        createdAt: {
+          gte: input.from,
+          lt: input.to
+        },
+        type: {
+          in: ["expense", "income"]
+        },
+        user: {
+          telegramId: input.telegramId
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      select: selectEntryFields()
+    })).map(normalizeEntry);
+
+    let expense = 0;
+    let income = 0;
+    const currency = entries.find((entry) => entry.currency)?.currency ?? "EUR";
+
+    for (const entry of entries) {
+      const amount = Number.parseFloat(entry.amount?.toString() ?? "0");
+
+      if (entry.type === "expense") {
+        expense += amount;
+      }
+
+      if (entry.type === "income") {
+        income += amount;
+      }
+    }
+
+    return {
+      currency,
+      expense: formatMoney(expense),
+      income: formatMoney(income),
+      net: formatMoney(income - expense)
+    };
+  }
+}
+
+function normalizeEntry(entry: DatabaseEntryRecord): ReadEntryRecord {
+  return {
+    ...entry,
+    amount: entry.amount?.toString() ?? null
+  };
+}
+
+function selectEntryFields(): EntryFindManyArgs["select"] {
+  return {
+    amount: true,
+    createdAt: true,
+    currency: true,
+    dueAt: true,
+    id: true,
+    needsConfirmation: true,
+    status: true,
+    title: true,
+    type: true
+  };
+}
+
+function formatMoney(value: number): string {
+  return value.toFixed(2);
+}

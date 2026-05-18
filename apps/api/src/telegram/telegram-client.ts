@@ -1,9 +1,15 @@
-import { type TelegramClient, type TelegramSendMessageInput } from "./types.js";
+import {
+  type TelegramClient,
+  type TelegramSendMessageInput,
+  type TelegramSendMessageResult
+} from "./types.js";
 
 export class TelegramBotClient implements TelegramClient {
   constructor(private readonly token: string | undefined) {}
 
-  async sendMessage(input: TelegramSendMessageInput): Promise<void> {
+  async sendMessage(
+    input: TelegramSendMessageInput
+  ): Promise<TelegramSendMessageResult> {
     if (!this.token) {
       throw new Error("TELEGRAM_BOT_TOKEN is not configured");
     }
@@ -25,5 +31,18 @@ export class TelegramBotClient implements TelegramClient {
     if (!response.ok) {
       throw new Error(`Telegram sendMessage failed with ${response.status}`);
     }
+
+    const body = (await response.json()) as {
+      result?: {
+        message_id?: number | string;
+      };
+    };
+
+    return {
+      messageId:
+        typeof body.result?.message_id === "undefined"
+          ? null
+          : String(body.result.message_id)
+    };
   }
 }

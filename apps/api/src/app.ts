@@ -1,4 +1,5 @@
 import {
+  PrismaEntriesReadRepository,
   PrismaIntakeRepository,
   getPrismaClient,
   type CreateRawMessageWithEntriesInput,
@@ -7,6 +8,14 @@ import {
 } from "@illa/database";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 
+import {
+  registerEntriesRoutes,
+  type EntriesReadRepository,
+  type FinanceSummary,
+  type FinanceSummaryInput,
+  type ListEntriesInput,
+  type EntryListItem
+} from "./entries/entries-routes.js";
 import { FallbackIntakeClassifier } from "./telegram/classifier.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
 import {
@@ -17,6 +26,9 @@ import { TelegramBotClient } from "./telegram/telegram-client.js";
 import { type VoiceTranscriptionInput, type VoiceTranscriptionResult } from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
+  entries?: {
+    repository?: EntriesReadRepository;
+  };
   telegram?: {
     awaitProcessing?: boolean;
     dependencies?: TelegramWebhookDependencies;
@@ -40,6 +52,28 @@ class LazyPrismaIntakePersistence {
   }
 }
 
+class LazyPrismaEntriesReadRepository implements EntriesReadRepository {
+  private repository: PrismaEntriesReadRepository | null = null;
+
+  async listEntries(input: ListEntriesInput): Promise<EntryListItem[]> {
+    return this.getRepository().then((repository) => repository.listEntries(input));
+  }
+
+  async summarizeFinance(input: FinanceSummaryInput): Promise<FinanceSummary> {
+    return this.getRepository().then((repository) =>
+      repository.summarizeFinance(input)
+    );
+  }
+
+  private async getRepository(): Promise<PrismaEntriesReadRepository> {
+    if (!this.repository) {
+      this.repository = new PrismaEntriesReadRepository(await getPrismaClient());
+    }
+
+    return this.repository;
+  }
+}
+
 class UnconfiguredVoiceTranscriptionService {
   async transcribeVoice(_input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult> {
     throw new Error("Voice transcription service is not configured");
@@ -47,7 +81,7 @@ class UnconfiguredVoiceTranscriptionService {
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
-  const { telegram, ...fastifyOptions } = options;
+  const { entries, telegram, ...fastifyOptions } = options;
   const app = fastify(fastifyOptions);
 
   app.get("/health", async () => ({
@@ -60,8 +94,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     dependencies: telegram?.dependencies ?? createDefaultTelegramDependencies(),
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
   });
+  void registerEntriesRoutes(app, {
+    repository: entries?.repository ?? createDefaultEntriesRepository()
+  });
 
   return app;
+}
+
+function createDefaultEntriesRepository(): EntriesReadRepository {
+  return new LazyPrismaEntriesReadRepository();
 }
 
 function createDefaultTelegramDependencies(): TelegramWebhookDependencies {

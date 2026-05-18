@@ -43,8 +43,12 @@ export type TelegramSendMessageInput = {
   text: string;
 };
 
+export type TelegramSendMessageResult = {
+  messageId: string | null;
+};
+
 export type TelegramClient = {
-  sendMessage(input: TelegramSendMessageInput): Promise<void>;
+  sendMessage(input: TelegramSendMessageInput): Promise<TelegramSendMessageResult | void>;
 };
 
 export type IntakeClassifierInput = {

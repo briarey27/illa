@@ -1,3 +1,5 @@
+export * from "./entries-read-repository.js";
 export * from "./intake-repository.js";
 export * from "./prisma.js";
+export * from "./reminder-repository.js";
 export * from "./types.js";

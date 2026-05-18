@@ -1,14 +1,20 @@
+import { type EntriesReadDatabaseClient } from "./entries-read-repository.js";
 import { type IntakeDatabaseClient } from "./intake-repository.js";
+import { type ReminderDatabaseClient } from "./reminder-repository.js";
+
+export type IllaDatabaseClient = EntriesReadDatabaseClient &
+  IntakeDatabaseClient &
+  ReminderDatabaseClient;
 
 const globalForPrisma = globalThis as typeof globalThis & {
-  illaPrisma?: IntakeDatabaseClient;
+  illaPrisma?: IllaDatabaseClient;
 };
 
 type PrismaClientModule = {
-  PrismaClient: new () => IntakeDatabaseClient;
+  PrismaClient: new () => IllaDatabaseClient;
 };
 
-export async function getPrismaClient(): Promise<IntakeDatabaseClient> {
+export async function getPrismaClient(): Promise<IllaDatabaseClient> {
   if (!globalForPrisma.illaPrisma) {
     const prismaModule = (await import(
       "@prisma/client"
