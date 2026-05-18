@@ -12,6 +12,7 @@
     "start": "pnpm --filter @illa/api start",
     "worker:dev": "pnpm --filter @illa/api worker:dev",
     "worker:start": "pnpm --filter @illa/api worker:start",
+    "usage:summary": "pnpm --filter @illa/api exec tsx src/usage-summary.ts",
     "prisma:generate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma generate",
     "prisma:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate dev",
     "prisma:migrate:deploy": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate deploy",

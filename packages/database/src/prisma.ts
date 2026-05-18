@@ -2,11 +2,13 @@ import { type EntriesCorrectionDatabaseClient } from "./entries-correction-repos
 import { type EntriesReadDatabaseClient } from "./entries-read-repository.js";
 import { type IntakeDatabaseClient } from "./intake-repository.js";
 import { type ReminderDatabaseClient } from "./reminder-repository.js";
+import { type UsageQuotaDatabaseClient } from "./usage-quota-repository.js";
 
 export type IllaDatabaseClient = EntriesCorrectionDatabaseClient &
   EntriesReadDatabaseClient &
   IntakeDatabaseClient &
-  ReminderDatabaseClient;
+  ReminderDatabaseClient &
+  UsageQuotaDatabaseClient;
 
 const globalForPrisma = globalThis as typeof globalThis & {
   illaPrisma?: IllaDatabaseClient;

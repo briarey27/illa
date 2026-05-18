@@ -104,6 +104,43 @@ export type VoiceTranscriptionService = {
   transcribeVoice(input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult>;
 };
 
+export type UsageReservationInput = {
+  userTelegramId: string;
+  messageCount: number;
+  voiceSeconds: number;
+  occurredAt: Date;
+};
+
+export type UsageQuotaExceededReason = "messages" | "voice_seconds";
+
+export type UsageReservationResult =
+  | {
+      allowed: true;
+    }
+  | {
+      allowed: false;
+      reason: UsageQuotaExceededReason;
+    };
+
+export type AiUsageOperation = "classify" | "transcribe" | "correction";
+
+export type AiUsageLogInput = {
+  userTelegramId: string;
+  provider: string;
+  model: string;
+  operation: AiUsageOperation;
+  inputTokens?: number | null;
+  cachedInputTokens?: number | null;
+  outputTokens?: number | null;
+  audioSeconds?: number | null;
+  estimatedCostUsd?: string | null;
+};
+
+export type UsageTracker = {
+  reserve(input: UsageReservationInput): Promise<UsageReservationResult>;
+  logAiUsage(input: AiUsageLogInput): Promise<void>;
+};
+
 export type IntakePersistence = {
   createRawMessageWithEntries(
     input: CreateRawMessageWithEntriesInput

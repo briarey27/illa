@@ -164,6 +164,7 @@ Telegram update
   -> validate webhook secret
   -> idempotency check
   -> resolve/create user
+  -> reserve monthly message/voice quota
   -> store RawMessage
   -> if voice: download + transcribe
   -> classify text/transcript via structured output
@@ -240,6 +241,25 @@ Telegram correction
   -> examples: "нет, это не расход, это доход", "отметь последнее как доход"
   -> applies rule-based patch to recent user entries
   -> writes the same Correction event through the entry correction repository
+```
+
+Текущий Task 09 implementation:
+
+```text
+Usage quotas
+  -> reserves one monthly message per processable Telegram text/voice update
+  -> reserves voice seconds before transcription, so quota failures do not call AI
+  -> default monthly limits: free 500 messages / 600 voice seconds, pro 10000 messages / 36000 voice seconds
+  -> sends clear Telegram messages when message or voice quota is exceeded
+
+AI usage logging
+  -> writes AiUsage rows for classify, transcribe, and rule-based correction operations
+  -> records provider/model/operation plus optional token/audio/cost fields
+  -> current classifier/transcriber adapters do not yet expose exact OpenAI token/cost metadata, so webhook logs null estimated cost and unknown model where needed
+
+Usage summary
+  -> dev CLI: pnpm usage:summary <telegramId>
+  -> returns current monthly quota counters and AI operation totals
 ```
 
 ## Время и timezone

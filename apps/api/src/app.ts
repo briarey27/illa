@@ -2,6 +2,7 @@ import {
   PrismaEntriesCorrectionRepository,
   PrismaEntriesReadRepository,
   PrismaIntakeRepository,
+  PrismaUsageQuotaRepository,
   getPrismaClient,
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult,
@@ -26,7 +27,13 @@ import {
   type TelegramWebhookDependencies
 } from "./telegram/telegram-webhook.js";
 import { TelegramBotClient } from "./telegram/telegram-client.js";
-import { type VoiceTranscriptionInput, type VoiceTranscriptionResult } from "./telegram/types.js";
+import {
+  type AiUsageLogInput,
+  type UsageReservationInput,
+  type UsageReservationResult,
+  type VoiceTranscriptionInput,
+  type VoiceTranscriptionResult
+} from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
   entries?: {
@@ -84,6 +91,26 @@ class UnconfiguredVoiceTranscriptionService {
   }
 }
 
+class LazyPrismaUsageTracker {
+  private repository: PrismaUsageQuotaRepository | null = null;
+
+  async reserve(input: UsageReservationInput): Promise<UsageReservationResult> {
+    return this.getRepository().then((repository) => repository.reserve(input));
+  }
+
+  async logAiUsage(input: AiUsageLogInput): Promise<void> {
+    await this.getRepository().then((repository) => repository.logAiUsage(input));
+  }
+
+  private async getRepository(): Promise<PrismaUsageQuotaRepository> {
+    if (!this.repository) {
+      this.repository = new PrismaUsageQuotaRepository(await getPrismaClient());
+    }
+
+    return this.repository;
+  }
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const { entries, telegram, ...fastifyOptions } = options;
   const app = fastify(fastifyOptions);
@@ -136,6 +163,7 @@ function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
     idempotencyStore: new InMemoryIdempotencyStore(),
     persistence: new LazyPrismaIntakePersistence(),
     telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),
-    transcriber: new UnconfiguredVoiceTranscriptionService()
+    transcriber: new UnconfiguredVoiceTranscriptionService(),
+    usageTracker: new LazyPrismaUsageTracker()
   };
 }

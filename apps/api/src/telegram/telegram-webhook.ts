@@ -8,6 +8,8 @@ import {
   type TelegramClient,
   type TelegramMessage,
   type TelegramUpdate,
+  type UsageQuotaExceededReason,
+  type UsageTracker,
   type VoiceTranscriptionService
 } from "./types.js";
 import { looksLikeTelegramCorrection } from "./correction-service.js";
@@ -24,6 +26,7 @@ export type TelegramWebhookDependencies = {
   persistence: IntakePersistence;
   telegramClient: TelegramClient;
   transcriber: VoiceTranscriptionService;
+  usageTracker: UsageTracker;
 };
 
 export type TelegramWebhookOptions = {
@@ -99,6 +102,34 @@ async function processMessage(
     return;
   }
 
+  const envelopeValidation = validateMessageEnvelope(message);
+
+  if (!envelopeValidation.ok) {
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: envelopeValidation.message
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
+  const userTelegramId = getUserTelegramId(message);
+  const quotaReservation = await dependencies.usageTracker.reserve({
+    messageCount: 1,
+    occurredAt: new Date(),
+    userTelegramId,
+    voiceSeconds: message.voice?.duration ?? 0
+  });
+
+  if (!quotaReservation.allowed) {
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: createQuotaExceededMessage(quotaReservation.reason)
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
+
   const intakeText = await resolveIntakeText(message, dependencies);
 
   if (!intakeText.ok) {
@@ -110,13 +141,33 @@ async function processMessage(
     return;
   }
 
+  if (intakeText.inputType === "voice") {
+    await dependencies.usageTracker.logAiUsage({
+      audioSeconds: intakeText.voiceDurationSec,
+      estimatedCostUsd: null,
+      model: "unknown",
+      operation: "transcribe",
+      provider: "openai",
+      userTelegramId
+    });
+  }
+
   if (
     intakeText.inputType === "text" &&
     looksLikeTelegramCorrection(intakeText.text)
   ) {
     const correction = await dependencies.correctionService.applyCorrection({
       text: intakeText.text,
-      userTelegramId: getUserTelegramId(message)
+      userTelegramId
+    });
+
+    await dependencies.usageTracker.logAiUsage({
+      audioSeconds: null,
+      estimatedCostUsd: null,
+      model: "rule-based",
+      operation: "correction",
+      provider: "illa",
+      userTelegramId
     });
 
     await dependencies.idempotencyStore.mark(idempotencyKey);
@@ -132,10 +183,19 @@ async function processMessage(
 
   const classifierOutput = await dependencies.classifier.classify({
     text: intakeText.text,
-    userTelegramId: getUserTelegramId(message),
+    userTelegramId,
     language: message.from?.language_code,
     timezone: "Europe/Amsterdam",
     defaultCurrency: "EUR"
+  });
+
+  await dependencies.usageTracker.logAiUsage({
+    audioSeconds: null,
+    estimatedCostUsd: null,
+    model: "unknown",
+    operation: "classify",
+    provider: "openai",
+    userTelegramId
   });
 
   await dependencies.persistence.createRawMessageWithEntries(
@@ -188,23 +248,21 @@ type ResolvedIntakeText =
       message: string;
     };
 
-async function resolveIntakeText(
-  message: TelegramMessage,
-  dependencies: TelegramWebhookDependencies
-): Promise<ResolvedIntakeText> {
-  if (message.text) {
-    return {
-      ok: true,
-      inputType: "text",
-      text: message.text,
-      voiceDurationSec: null
+type MessageEnvelopeValidation =
+  | {
+      ok: true;
+    }
+  | {
+      ok: false;
+      message: string;
     };
-  }
 
+function validateMessageEnvelope(
+  message: TelegramMessage
+): MessageEnvelopeValidation {
   if (!message.voice) {
     return {
-      ok: false,
-      message: "Не смог разобрать сообщение."
+      ok: true
     };
   }
 
@@ -222,6 +280,31 @@ async function resolveIntakeText(
     return {
       ok: false,
       message: "Голосовой файл слишком большой. Сейчас лимит 20 MB."
+    };
+  }
+
+  return {
+    ok: true
+  };
+}
+
+async function resolveIntakeText(
+  message: TelegramMessage,
+  dependencies: TelegramWebhookDependencies
+): Promise<ResolvedIntakeText> {
+  if (message.text) {
+    return {
+      ok: true,
+      inputType: "text",
+      text: message.text,
+      voiceDurationSec: null
+    };
+  }
+
+  if (!message.voice) {
+    return {
+      ok: false,
+      message: "Не смог разобрать сообщение."
     };
   }
 
@@ -272,4 +355,10 @@ function validateSecret(
 
 function createConfirmationMessage(itemCount: number): string {
   return itemCount === 1 ? "Сохранил 1 запись." : `Сохранил записей: ${itemCount}.`;
+}
+
+function createQuotaExceededMessage(reason: UsageQuotaExceededReason): string {
+  return reason === "messages"
+    ? "Лимит сообщений на месяц исчерпан."
+    : "Лимит голосовых сообщений на месяц исчерпан.";
 }

@@ -11,6 +11,7 @@ import {
   type IntakeClassifier,
   type IntakePersistence,
   type TelegramCorrectionService,
+  type UsageTracker,
   type VoiceTranscriptionService,
   type TelegramClient,
   type TelegramUpdate
@@ -122,6 +123,17 @@ function createTestDependencies(): {
   sentMessages: Array<{ chatId: number | string; text: string }>;
   transcriber: VoiceTranscriptionService;
   transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }>;
+  usageReservations: Array<{
+    messageCount: number;
+    userTelegramId: string;
+    voiceSeconds: number;
+  }>;
+  usageLogs: Array<{
+    audioSeconds?: number | null;
+    operation: string;
+    userTelegramId: string;
+  }>;
+  usageTracker: UsageTracker;
 } {
   const classifierOutput = createClassifierOutput();
   const persistedInputs: CreateRawMessageWithEntriesInput[] = [];
@@ -131,6 +143,16 @@ function createTestDependencies(): {
   }> = [];
   const sentMessages: Array<{ chatId: number | string; text: string }> = [];
   const transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }> = [];
+  const usageReservations: Array<{
+    messageCount: number;
+    userTelegramId: string;
+    voiceSeconds: number;
+  }> = [];
+  const usageLogs: Array<{
+    audioSeconds?: number | null;
+    operation: string;
+    userTelegramId: string;
+  }> = [];
 
   const classifier = {
     classify: vi.fn(async () => classifierOutput)
@@ -202,6 +224,27 @@ function createTestDependencies(): {
     }
   } satisfies TelegramCorrectionService;
 
+  const usageTracker = {
+    async reserve(input) {
+      usageReservations.push({
+        messageCount: input.messageCount,
+        userTelegramId: input.userTelegramId,
+        voiceSeconds: input.voiceSeconds
+      });
+
+      return {
+        allowed: true
+      };
+    },
+    async logAiUsage(input) {
+      usageLogs.push({
+        audioSeconds: input.audioSeconds,
+        operation: input.operation,
+        userTelegramId: input.userTelegramId
+      });
+    }
+  } satisfies UsageTracker;
+
   return {
     classifier,
     classifierOutput,
@@ -212,7 +255,10 @@ function createTestDependencies(): {
     sentMessages,
     telegramClient,
     transcriber,
-    transcriptions
+    transcriptions,
+    usageLogs,
+    usageReservations,
+    usageTracker
   };
 }
 
@@ -232,7 +278,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -266,7 +313,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -328,6 +376,70 @@ describe("POST /webhooks/telegram", () => {
         text: "Сохранил записей: 2."
       }
     ]);
+    expect(dependencies.usageReservations).toEqual([
+      {
+        messageCount: 1,
+        userTelegramId: "70001",
+        voiceSeconds: 0
+      }
+    ]);
+    expect(dependencies.usageLogs).toEqual([
+      {
+        audioSeconds: null,
+        operation: "classify",
+        userTelegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rejects text updates when monthly message quota is exceeded before classification", async () => {
+    const dependencies = createTestDependencies();
+    dependencies.usageTracker.reserve = vi.fn(async () => ({
+      allowed: false as const,
+      reason: "messages" as const
+    }));
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.usageTracker.reserve).toHaveBeenCalledWith({
+      messageCount: 1,
+      occurredAt: expect.any(Date),
+      userTelegramId: "70001",
+      voiceSeconds: 0
+    });
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Лимит сообщений на месяц исчерпан."
+      }
+    ]);
 
     await app.close();
   });
@@ -344,7 +456,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore,
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -380,7 +493,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -427,7 +541,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -472,6 +587,13 @@ describe("POST /webhooks/telegram", () => {
         text: "Исправил: продукты теперь income."
       }
     ]);
+    expect(dependencies.usageLogs).toEqual([
+      {
+        audioSeconds: null,
+        operation: "correction",
+        userTelegramId: "70001"
+      }
+    ]);
 
     await app.close();
   });
@@ -487,7 +609,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -532,6 +655,76 @@ describe("POST /webhooks/telegram", () => {
         text: "Сохранил записей: 2."
       }
     ]);
+    expect(dependencies.usageReservations).toEqual([
+      {
+        messageCount: 1,
+        userTelegramId: "70001",
+        voiceSeconds: 12
+      }
+    ]);
+    expect(dependencies.usageLogs).toEqual([
+      {
+        audioSeconds: 12,
+        operation: "transcribe",
+        userTelegramId: "70001"
+      },
+      {
+        audioSeconds: null,
+        operation: "classify",
+        userTelegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rejects voice updates when monthly voice quota is exceeded before transcription", async () => {
+    const dependencies = createTestDependencies();
+    dependencies.usageTracker.reserve = vi.fn(async () => ({
+      allowed: false as const,
+      reason: "voice_seconds" as const
+    }));
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVoiceUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toHaveLength(0);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.usageTracker.reserve).toHaveBeenCalledWith({
+      messageCount: 1,
+      occurredAt: expect.any(Date),
+      userTelegramId: "70001",
+      voiceSeconds: 12
+    });
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Лимит голосовых сообщений на месяц исчерпан."
+      }
+    ]);
 
     await app.close();
   });
@@ -547,7 +740,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
@@ -589,7 +783,8 @@ describe("POST /webhooks/telegram", () => {
           idempotencyStore: new InMemoryIdempotencyStore(),
           persistence: dependencies.persistence,
           transcriber: dependencies.transcriber,
-          telegramClient: dependencies.telegramClient
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
         },
         secretToken
       }
