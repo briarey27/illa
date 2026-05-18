@@ -1,29 +1,29 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: life-router-postgres
+    container_name: illa-postgres
     environment:
-      POSTGRES_USER: life_router
-      POSTGRES_PASSWORD: life_router
-      POSTGRES_DB: life_router_dev
+      POSTGRES_USER: illa
+      POSTGRES_PASSWORD: illa
+      POSTGRES_DB: illa_dev
     ports:
       - "5432:5432"
     volumes:
-      - life_router_pg:/var/lib/postgresql/data
+      - illa_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U life_router -d life_router_dev"]
+      test: ["CMD-SHELL", "pg_isready -U illa -d illa_dev"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: life-router-redis
+    container_name: illa-redis
     ports:
       - "6379:6379"
     volumes:
-      - life_router_redis:/data
+      - illa_redis:/data
 
 volumes:
-  life_router_pg:
-  life_router_redis:
+  illa_pg:
+  illa_redis:

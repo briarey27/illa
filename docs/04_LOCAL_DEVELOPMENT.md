@@ -23,7 +23,7 @@ cp .env.example .env
 OPENAI_API_KEY=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
-DATABASE_URL=postgresql://life_router:life_router@localhost:5432/life_router_dev?schema=public
+DATABASE_URL=postgresql://illa:illa@localhost:5432/illa_dev?schema=public
 APP_BASE_URL=http://localhost:3000
 PUBLIC_APP_URL=https://<your-tunnel-or-domain>
 DEFAULT_TIMEZONE=Europe/Amsterdam

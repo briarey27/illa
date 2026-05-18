@@ -10,6 +10,11 @@
     "web:dev": "pnpm --filter @illa/web dev",
     "build": "pnpm -r --if-present build",
     "start": "pnpm --filter @illa/api start",
+    "prisma:generate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma generate",
+    "prisma:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate dev",
+    "prisma:migrate:deploy": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate deploy",
+    "prisma:studio": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma studio",
+    "prisma:validate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma validate",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "lint": "eslint ."
@@ -21,9 +26,13 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "prisma": "6.19.3",
     "tsx": "^4.22.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.3",
     "vitest": "^4.1.6"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
   }
 }

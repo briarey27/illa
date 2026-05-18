@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserPlan {
+  free
+  pro
+}
+
+enum InputSource {
+  telegram
+  app
+}
+
+enum RawMessageInputType {
+  text
+  voice
+}
+
+enum EntryType {
+  reminder
+  task
+  expense
+  income
+  note
+  idea
+  watchlist
+  shopping_item
+  link
+  unknown
+}
+
+enum EntryStatus {
+  open
+  done
+  scheduled
+  archived
+}
+
+enum ReminderDeliveryStatus {
+  pending
+  sent
+  failed
+  cancelled
+}
+
+enum AiOperation {
+  classify
+  transcribe
+  correction
+}
+
+model User {
+  id                 String             @id @default(cuid())
+  telegramId         String?            @unique
+  timezone           String             @default("Europe/Amsterdam")
+  defaultCurrency    String             @default("EUR")
+  language           String             @default("en")
+  plan               UserPlan           @default(free)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  aiUsages           AiUsage[]
+  categories         Category[]
+  corrections        Correction[]
+  entries            Entry[]
+  quotas             UserQuota[]
+  rawMessages        RawMessage[]
+  reminderDeliveries ReminderDelivery[]
+  tags               Tag[]
+
+  @@map("users")
+}
+
+model RawMessage {
+  id                String              @id @default(cuid())
+  userId            String
+  source            InputSource
+  telegramUpdateId  String?
+  telegramMessageId String?
+  inputType         RawMessageInputType
+  rawText           String?
+  transcribedText   String?
+  voiceDurationSec  Int?
+  createdAt         DateTime            @default(now())
+  aiUsages          AiUsage[]
+  corrections       Correction[]
+  entries           Entry[]
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([source, telegramUpdateId])
+  @@unique([userId, telegramMessageId])
+  @@index([userId, createdAt])
+  @@map("raw_messages")
+}
+
+model Entry {
+  id                 String             @id @default(cuid())
+  userId             String
+  rawMessageId       String
+  type               EntryType
+  title              String
+  description        String?
+  status             EntryStatus        @default(open)
+  occurredAt         DateTime?
+  dueAt              DateTime?
+  amount             Decimal?           @db.Decimal(18, 2)
+  currency           String?
+  categoryId         String?
+  confidence         Float              @default(0.5)
+  needsConfirmation  Boolean            @default(false)
+  metadata           Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  category           Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  corrections        Correction[]
+  rawMessage         RawMessage         @relation(fields: [rawMessageId], references: [id], onDelete: Cascade)
+  reminderDeliveries ReminderDelivery[]
+  tags               EntryTag[]
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, createdAt])
+  @@index([userId, dueAt])
+  @@index([rawMessageId])
+  @@map("entries")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  userId    String
+  type      EntryType
+  name      String
+  createdAt DateTime  @default(now())
+  entries   Entry[]
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, name])
+  @@map("categories")
+}
+
+model Tag {
+  id        String     @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime   @default(now())
+  entries   EntryTag[]
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("tags")
+}
+
+model EntryTag {
+  entryId String
+  tagId   String
+  entry   Entry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  tag     Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, tagId])
+  @@map("entry_tags")
+}
+
+model ReminderDelivery {
+  id                String                 @id @default(cuid())
+  entryId           String
+  userId            String
+  status            ReminderDeliveryStatus @default(pending)
+  dueAt             DateTime
+  deliveredAt       DateTime?
+  telegramMessageId String?
+  error             String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  entry             Entry                  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([userId, dueAt])
+  @@map("reminder_deliveries")
+}
+
+model AiUsage {
+  id                String      @id @default(cuid())
+  userId            String
+  rawMessageId      String?
+  provider          String
+  model             String
+  operation         AiOperation
+  inputTokens       Int?
+  cachedInputTokens Int?
+  outputTokens      Int?
+  audioSeconds      Decimal?    @db.Decimal(10, 3)
+  estimatedCostUsd  Decimal?    @db.Decimal(12, 6)
+  createdAt         DateTime    @default(now())
+  rawMessage        RawMessage? @relation(fields: [rawMessageId], references: [id], onDelete: SetNull)
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([rawMessageId])
+  @@map("ai_usages")
+}
+
+model UserQuota {
+  id               String   @id @default(cuid())
+  userId           String
+  periodStart      DateTime
+  periodEnd        DateTime
+  messagesUsed     Int      @default(0)
+  voiceSecondsUsed Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodStart, periodEnd])
+  @@map("user_quotas")
+}
+
+model Correction {
+  id             String      @id @default(cuid())
+  userId         String
+  entryId        String?
+  rawMessageId   String?
+  correctionText String
+  before         Json?
+  after          Json?
+  createdAt      DateTime    @default(now())
+  entry          Entry?      @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  rawMessage     RawMessage? @relation(fields: [rawMessageId], references: [id], onDelete: SetNull)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([entryId])
+  @@index([rawMessageId])
+  @@map("corrections")
+}
