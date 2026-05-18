@@ -44,8 +44,43 @@ export type EntriesReadRepository = {
   summarizeFinance(input: FinanceSummaryInput): Promise<FinanceSummary>;
 };
 
+export type EntryPatch = {
+  needsConfirmation?: boolean;
+  status?: EntryStatus;
+  title?: string;
+  type?: EntryType;
+};
+
+export type EntryCorrectionSnapshot = {
+  id: string;
+  needsConfirmation: boolean;
+  status: EntryStatus;
+  title: string;
+  type: EntryType;
+};
+
+export type UpdateEntryInput = {
+  correctionText: string;
+  entryId: string;
+  patch: EntryPatch;
+  telegramId: string;
+};
+
+export type UpdateEntryResult = {
+  before: EntryCorrectionSnapshot;
+  after: EntryCorrectionSnapshot;
+  correction: {
+    id: string;
+  };
+} | null;
+
+export type EntriesWriteRepository = {
+  updateEntry(input: UpdateEntryInput): Promise<UpdateEntryResult>;
+};
+
 export type EntriesRoutesOptions = {
-  repository: EntriesReadRepository;
+  readRepository: EntriesReadRepository;
+  writeRepository: EntriesWriteRepository;
 };
 
 type EntriesQuery = {
@@ -57,6 +92,22 @@ type EntriesQuery = {
 type FinanceSummaryQuery = {
   telegramId?: string;
   month?: string;
+};
+
+type EntryParams = {
+  id: string;
+};
+
+type EntryPatchQuery = {
+  telegramId?: string;
+};
+
+type EntryPatchBody = {
+  correctionText?: string;
+  needsConfirmation?: boolean;
+  status?: string;
+  title?: string;
+  type?: string;
 };
 
 export async function registerEntriesRoutes(
@@ -72,7 +123,7 @@ export async function registerEntriesRoutes(
 
     const type = parseOptionalEnum(request.query.type, entryTypes);
     const status = parseOptionalEnum(request.query.status, entryStatuses);
-    const entries = await options.repository.listEntries({
+    const entries = await options.readRepository.listEntries({
       limit: 50,
       status,
       telegramId: telegramId.value,
@@ -94,7 +145,7 @@ export async function registerEntriesRoutes(
       }
 
       const period = parseMonth(request.query.month);
-      const summary = await options.repository.summarizeFinance({
+      const summary = await options.readRepository.summarizeFinance({
         from: period.from,
         telegramId: telegramId.value,
         to: period.to
@@ -109,6 +160,45 @@ export async function registerEntriesRoutes(
       };
     }
   );
+
+  app.patch<{
+    Body: EntryPatchBody;
+    Params: EntryParams;
+    Querystring: EntryPatchQuery;
+  }>("/api/entries/:id", async (request, reply) => {
+    const telegramId = requireTelegramId(request.query.telegramId, reply);
+
+    if (!telegramId.ok) {
+      return telegramId.response;
+    }
+
+    const patch = createEntryPatch(request.body);
+
+    if (Object.keys(patch).length === 0) {
+      return reply.code(400).send({
+        error: "entry patch is empty"
+      });
+    }
+
+    const result = await options.writeRepository.updateEntry({
+      correctionText: request.body.correctionText ?? "manual edit",
+      entryId: request.params.id,
+      patch,
+      telegramId: telegramId.value
+    });
+
+    if (!result) {
+      return reply.code(404).send({
+        error: "entry not found"
+      });
+    }
+
+    return {
+      correction: result.correction,
+      entry: result.after,
+      previous: result.before
+    };
+  });
 }
 
 function serializeEntry(entry: EntryListItem) {
@@ -161,4 +251,28 @@ function parseMonth(month: string | undefined): { from: Date; to: Date } {
     from,
     to
   };
+}
+
+function createEntryPatch(body: EntryPatchBody): EntryPatch {
+  const patch: EntryPatch = {};
+  const type = parseOptionalEnum(body.type, entryTypes);
+  const status = parseOptionalEnum(body.status, entryStatuses);
+
+  if (type) {
+    patch.type = type;
+  }
+
+  if (status) {
+    patch.status = status;
+  }
+
+  if (typeof body.title === "string" && body.title.trim().length > 0) {
+    patch.title = body.title.trim();
+  }
+
+  if (typeof body.needsConfirmation === "boolean") {
+    patch.needsConfirmation = body.needsConfirmation;
+  }
+
+  return patch;
 }

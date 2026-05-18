@@ -99,6 +99,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/entries/{id}:
+    patch:
+      summary: Update an entry and record correction metadata in dev mode.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: telegramId
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntryPatchRequest"
+      responses:
+        "200":
+          description: Entry updated and correction recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryPatchResponse"
+        "400":
+          description: Invalid or empty patch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entry not found for this Telegram user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/finance/summary:
     get:
       summary: Monthly finance summary for a Telegram user in dev mode.
@@ -290,6 +329,60 @@ components:
         createdAt:
           type: string
           format: date-time
+      additionalProperties: false
+    EntryPatchRequest:
+      type: object
+      properties:
+        correctionText:
+          type: string
+        type:
+          $ref: "#/components/schemas/EntryType"
+        status:
+          $ref: "#/components/schemas/EntryStatus"
+        title:
+          type: string
+        needsConfirmation:
+          type: boolean
+      additionalProperties: false
+    EntryCorrectionSnapshot:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - status
+        - needsConfirmation
+      properties:
+        id:
+          type: string
+        type:
+          $ref: "#/components/schemas/EntryType"
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/EntryStatus"
+        needsConfirmation:
+          type: boolean
+      additionalProperties: false
+    EntryPatchResponse:
+      type: object
+      required:
+        - correction
+        - entry
+        - previous
+      properties:
+        correction:
+          type: object
+          required:
+            - id
+          properties:
+            id:
+              type: string
+          additionalProperties: false
+        entry:
+          $ref: "#/components/schemas/EntryCorrectionSnapshot"
+        previous:
+          $ref: "#/components/schemas/EntryCorrectionSnapshot"
       additionalProperties: false
     FinanceSummaryResponse:
       type: object

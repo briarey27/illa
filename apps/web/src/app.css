@@ -229,6 +229,26 @@ h1 {
   white-space: nowrap;
 }
 
+.entry-side {
+  align-items: end;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+
+.entry-action {
+  background: #e7efe8;
+  border: 1px solid #bed1c8;
+  border-radius: 6px;
+  color: #1f5f45;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 850;
+  min-height: 28px;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+
 .settings-panel {
   background: #fffdf8;
   border: 1px solid #d9cfbb;

@@ -1,10 +1,37 @@
 import { describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.js";
-import { type EntriesReadRepository } from "./entries-routes.js";
+import {
+  type EntriesReadRepository,
+  type EntriesWriteRepository
+} from "./entries-routes.js";
 
-function createRepository(): EntriesReadRepository {
-  return {
+function createRepositories(): {
+  readRepository: EntriesReadRepository;
+  writeRepository: EntriesWriteRepository;
+  updates: Array<{
+    entryId: string;
+    telegramId: string;
+    patch: {
+      needsConfirmation?: boolean;
+      status?: "open" | "done" | "scheduled" | "archived";
+      title?: string;
+      type?: "reminder" | "task" | "expense" | "income" | "note" | "idea" | "watchlist" | "shopping_item" | "link" | "unknown";
+    };
+  }>;
+} {
+  const updates: Array<{
+    entryId: string;
+    telegramId: string;
+    patch: {
+      needsConfirmation?: boolean;
+      status?: "open" | "done" | "scheduled" | "archived";
+      title?: string;
+      type?: "reminder" | "task" | "expense" | "income" | "note" | "idea" | "watchlist" | "shopping_item" | "link" | "unknown";
+    };
+  }> = [];
+
+  const readRepository = {
     async listEntries(input) {
       expect(input).toEqual({
         limit: 50,
@@ -41,14 +68,56 @@ function createRepository(): EntriesReadRepository {
         net: "1162.00"
       };
     }
+  } satisfies EntriesReadRepository;
+
+  const writeRepository = {
+    async updateEntry(input) {
+      updates.push({
+        entryId: input.entryId,
+        patch: input.patch,
+        telegramId: input.telegramId
+      });
+
+      if (input.entryId === "foreign_entry") {
+        return null;
+      }
+
+      return {
+        after: {
+          id: input.entryId,
+          needsConfirmation: false,
+          status: "done",
+          title: "продукты",
+          type: "income"
+        },
+        before: {
+          id: input.entryId,
+          needsConfirmation: false,
+          status: "done",
+          title: "продукты",
+          type: "expense"
+        },
+        correction: {
+          id: "correction_1"
+        }
+      };
+    }
+  } satisfies EntriesWriteRepository;
+
+  return {
+    readRepository,
+    updates,
+    writeRepository
   };
 }
 
 describe("entries API", () => {
   it("returns filtered entries for a dev Telegram user", async () => {
+    const repositories = createRepositories();
     const app = buildApp({
       entries: {
-        repository: createRepository()
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
       }
     });
 
@@ -78,9 +147,11 @@ describe("entries API", () => {
   });
 
   it("rejects entries requests without dev Telegram id", async () => {
+    const repositories = createRepositories();
     const app = buildApp({
       entries: {
-        repository: createRepository()
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
       }
     });
 
@@ -98,9 +169,11 @@ describe("entries API", () => {
   });
 
   it("returns monthly finance summary", async () => {
+    const repositories = createRepositories();
     const app = buildApp({
       entries: {
-        repository: createRepository()
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
       }
     });
 
@@ -119,6 +192,85 @@ describe("entries API", () => {
         from: "2026-05-01T00:00:00.000Z",
         to: "2026-06-01T00:00:00.000Z"
       }
+    });
+
+    await app.close();
+  });
+
+  it("updates an entry and records correction metadata", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/entries/entry_1?telegramId=70001",
+      payload: {
+        correctionText: "нет, это доход",
+        needsConfirmation: false,
+        type: "income"
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      correction: {
+        id: "correction_1"
+      },
+      entry: {
+        id: "entry_1",
+        needsConfirmation: false,
+        status: "done",
+        title: "продукты",
+        type: "income"
+      },
+      previous: {
+        id: "entry_1",
+        needsConfirmation: false,
+        status: "done",
+        title: "продукты",
+        type: "expense"
+      }
+    });
+    expect(repositories.updates).toEqual([
+      {
+        entryId: "entry_1",
+        patch: {
+          needsConfirmation: false,
+          type: "income"
+        },
+        telegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("does not update an entry owned by another Telegram user", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/entries/foreign_entry?telegramId=70001",
+      payload: {
+        correctionText: "нет, это доход",
+        type: "income"
+      }
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "entry not found"
     });
 
     await app.close();

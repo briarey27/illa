@@ -222,6 +222,20 @@ Reminder worker
   -> does not send already sent/failed/cancelled deliveries again
 ```
 
+Текущий Task 08 implementation:
+
+```text
+PATCH /api/entries/:id
+  -> dev auth by telegramId query parameter
+  -> updates owned Entry fields: type, status, title, needsConfirmation
+  -> writes Correction event with before/after snapshots
+  -> returns 404 when entry does not belong to the Telegram user
+
+Mini App
+  -> provides quick "Mark income" correction for expense rows
+  -> calls PATCH /api/entries/:id and updates local UI optimistically
+```
+
 ## Время и timezone
 
 Правило:

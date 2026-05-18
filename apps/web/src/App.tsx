@@ -92,10 +92,9 @@ export function App() {
   const [entries, setEntries] = useState<Entry[]>(demoEntries);
   const [finance, setFinance] = useState<FinanceSummary>(demoFinance);
   const telegramId = "70001";
+  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000";
 
   useEffect(() => {
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000";
-
     async function loadData() {
       const [entriesResponse, financeResponse] = await Promise.all([
         fetch(`${apiBaseUrl}/api/entries?telegramId=${telegramId}`),
@@ -116,7 +115,7 @@ export function App() {
       setEntries(demoEntries);
       setFinance(demoFinance);
     });
-  }, []);
+  }, [apiBaseUrl]);
 
   const todayEntries = useMemo(
     () =>
@@ -157,13 +156,25 @@ export function App() {
       {activeTab === "today" && (
         <section className="workspace" aria-label="Today">
           <SummaryStrip finance={finance} items={todayEntries.length} />
-          <EntryList entries={todayEntries} title="Today" />
+          <EntryList
+            entries={todayEntries}
+            onMarkIncome={(entry) =>
+              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+            }
+            title="Today"
+          />
         </section>
       )}
 
       {activeTab === "all" && (
         <section className="workspace" aria-label="All Entries">
-          <EntryList entries={entries} title="All Entries" />
+          <EntryList
+            entries={entries}
+            onMarkIncome={(entry) =>
+              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+            }
+            title="All Entries"
+          />
         </section>
       )}
 
@@ -174,6 +185,9 @@ export function App() {
             entries={entries.filter(
               (entry) => entry.type === "expense" || entry.type === "income"
             )}
+            onMarkIncome={(entry) =>
+              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+            }
             title="Operations"
           />
         </section>
@@ -227,7 +241,11 @@ function Metric(props: { label: string; value: string }) {
   );
 }
 
-function EntryList(props: { entries: Entry[]; title: string }) {
+function EntryList(props: {
+  entries: Entry[];
+  onMarkIncome?: (entry: Entry) => void;
+  title: string;
+}) {
   return (
     <section className="entry-section">
       <h2>{props.title}</h2>
@@ -245,16 +263,58 @@ function EntryList(props: { entries: Entry[]; title: string }) {
                 {entry.dueAt ? ` · ${formatTime(entry.dueAt)}` : ""}
               </p>
             </div>
-            {entry.amount && (
-              <strong className="entry-amount">
-                {entry.amount} {entry.currency}
-              </strong>
-            )}
+            <div className="entry-side">
+              {entry.amount && (
+                <strong className="entry-amount">
+                  {entry.amount} {entry.currency}
+                </strong>
+              )}
+              {entry.type === "expense" && props.onMarkIncome && (
+                <button
+                  className="entry-action"
+                  onClick={() => props.onMarkIncome?.(entry)}
+                  type="button"
+                >
+                  Mark income
+                </button>
+              )}
+            </div>
           </article>
         ))}
       </div>
     </section>
   );
+}
+
+async function markIncome(
+  entry: Entry,
+  apiBaseUrl: string,
+  telegramId: string,
+  setEntries: (updater: (entries: Entry[]) => Entry[]) => void
+): Promise<void> {
+  setEntries((entries) =>
+    entries.map((item) =>
+      item.id === entry.id
+        ? {
+            ...item,
+            needsConfirmation: false,
+            type: "income"
+          }
+        : item
+    )
+  );
+
+  await fetch(`${apiBaseUrl}/api/entries/${entry.id}?telegramId=${telegramId}`, {
+    body: JSON.stringify({
+      correctionText: "Marked as income in Mini App",
+      needsConfirmation: false,
+      type: "income"
+    }),
+    headers: {
+      "content-type": "application/json"
+    },
+    method: "PATCH"
+  });
 }
 
 function formatTime(value: string): string {

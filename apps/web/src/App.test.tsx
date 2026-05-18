@@ -13,6 +13,7 @@ describe("App", () => {
     expect(html).toContain("Finance");
     expect(html).toContain("позвонить врачу");
     expect(html).toContain("продукты");
+    expect(html).toContain("Mark income");
     expect(html).toContain("Net");
   });
 });

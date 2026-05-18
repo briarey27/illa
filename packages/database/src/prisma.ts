@@ -1,8 +1,10 @@
+import { type EntriesCorrectionDatabaseClient } from "./entries-correction-repository.js";
 import { type EntriesReadDatabaseClient } from "./entries-read-repository.js";
 import { type IntakeDatabaseClient } from "./intake-repository.js";
 import { type ReminderDatabaseClient } from "./reminder-repository.js";
 
-export type IllaDatabaseClient = EntriesReadDatabaseClient &
+export type IllaDatabaseClient = EntriesCorrectionDatabaseClient &
+  EntriesReadDatabaseClient &
   IntakeDatabaseClient &
   ReminderDatabaseClient;
 

@@ -1,4 +1,5 @@
 import {
+  PrismaEntriesCorrectionRepository,
   PrismaEntriesReadRepository,
   PrismaIntakeRepository,
   getPrismaClient,
@@ -11,6 +12,7 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import {
   registerEntriesRoutes,
   type EntriesReadRepository,
+  type EntriesWriteRepository,
   type FinanceSummary,
   type FinanceSummaryInput,
   type ListEntriesInput,
@@ -27,7 +29,8 @@ import { type VoiceTranscriptionInput, type VoiceTranscriptionResult } from "./t
 
 export type BuildAppOptions = FastifyServerOptions & {
   entries?: {
-    repository?: EntriesReadRepository;
+    readRepository?: EntriesReadRepository;
+    writeRepository?: EntriesWriteRepository;
   };
   telegram?: {
     awaitProcessing?: boolean;
@@ -95,14 +98,28 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
   });
   void registerEntriesRoutes(app, {
-    repository: entries?.repository ?? createDefaultEntriesRepository()
+    readRepository: entries?.readRepository ?? createDefaultEntriesReadRepository(),
+    writeRepository:
+      entries?.writeRepository ?? createDefaultEntriesWriteRepository()
   });
 
   return app;
 }
 
-function createDefaultEntriesRepository(): EntriesReadRepository {
+function createDefaultEntriesReadRepository(): EntriesReadRepository {
   return new LazyPrismaEntriesReadRepository();
+}
+
+function createDefaultEntriesWriteRepository(): EntriesWriteRepository {
+  return {
+    async updateEntry(input) {
+      const repository = new PrismaEntriesCorrectionRepository(
+        await getPrismaClient()
+      );
+
+      return repository.updateEntry(input);
+    }
+  };
 }
 
 function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
