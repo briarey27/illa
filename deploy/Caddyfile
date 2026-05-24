@@ -5,8 +5,17 @@
 {$NUQORA_SITE_ADDRESS} {
 	encode zstd gzip
 
-	@api path /api/* /webhooks/telegram /health
-	reverse_proxy @api api:3000
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle /webhooks/telegram {
+		reverse_proxy api:3000
+	}
+
+	handle /health {
+		reverse_proxy api:3000
+	}
 
 	handle {
 		root * /srv

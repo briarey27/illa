@@ -65,9 +65,12 @@ describe("deploy configuration", () => {
     const caddyfile = readFileSync(resolve(repoRoot, "deploy/Caddyfile"), "utf8");
 
     expect(caddyfile).toContain("{$NUQORA_SITE_ADDRESS}");
+    expect(caddyfile).toContain("handle /api/*");
+    expect(caddyfile).toContain("handle /webhooks/telegram");
+    expect(caddyfile).toContain("handle /health");
     expect(caddyfile).toContain("root * /srv");
     expect(caddyfile).toContain("try_files {path} /index.html");
-    expect(caddyfile).toContain("reverse_proxy @api api:3000");
+    expect(caddyfile).toContain("reverse_proxy api:3000");
     expect(caddyfile).toContain("/webhooks/telegram");
   });
 
