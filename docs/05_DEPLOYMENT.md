@@ -8,7 +8,7 @@
 Backend API + webhook + reminder worker
 Postgres
 Redis/queue, если используется
-Mini App/Web App
+Web App
 HTTPS domain
 Telegram webhook
 ```
@@ -18,12 +18,12 @@ Telegram webhook
 Для первого запуска:
 
 ```text
-Backend: Render / Railway / Fly.io
-Database: managed Postgres
-Queue/cache: managed Redis или встроенный cron без Redis на самом первом этапе
-Frontend/Mini App: Vercel / Render static / тот же backend
-Domain: app.yourdomain.com
-Telegram webhook: https://api.yourdomain.com/webhooks/telegram
+Backend: Docker container на VM
+Worker: отдельный Docker container на той же VM
+Database: Postgres container на VM или managed Postgres
+Frontend/Web App: статический Vite build через Caddy
+Domain: nuqora.com или app.nuqora.com
+Telegram webhook: https://nuqora.com/webhooks/telegram
 ```
 
 ## Production env vars
@@ -33,10 +33,10 @@ Telegram webhook: https://api.yourdomain.com/webhooks/telegram
 ```env
 NODE_ENV=production
 APP_ENV=production
-APP_BASE_URL=https://api.yourdomain.com
-PUBLIC_APP_URL=https://app.yourdomain.com
+NUQORA_SITE_ADDRESS=https://nuqora.com
+APP_BASE_URL=https://nuqora.com
+PUBLIC_APP_URL=https://nuqora.com
 DATABASE_URL=
-REDIS_URL=
 OPENAI_API_KEY=
 OPENAI_CLASSIFIER_MODEL=gpt-5-nano
 OPENAI_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
@@ -62,6 +62,76 @@ LOG_LEVEL=info
 [x] logs без raw private messages
 [x] /delete_me работает
 [ ] backup Postgres включён
+```
+
+## Вариант VM — Docker Compose + Caddy
+
+Для текущего MVP это основной путь: один домен отдаёт веб-приложение,
+проксирует API и принимает Telegram webhook.
+
+Файлы:
+
+```text
+docker-compose.prod.yml
+deploy/Caddyfile
+.env.production.example
+```
+
+Порядок на VM:
+
+```bash
+git clone <repo-url> nuqora
+cd nuqora
+cp .env.production.example .env.production
+```
+
+Заполни `.env.production`:
+
+```text
+NUQORA_SITE_ADDRESS=https://<your-domain>
+CADDY_EMAIL=<ops-email>
+POSTGRES_PASSWORD=<long-random-password>
+DATABASE_URL=postgresql://nuqora:<same-password>@postgres:5432/nuqora?schema=public
+OPENAI_API_KEY=<secret>
+TELEGRAM_BOT_TOKEN=<secret>
+TELEGRAM_WEBHOOK_SECRET=<long-random-secret>
+APP_BASE_URL=https://<your-domain>
+PUBLIC_APP_URL=https://<your-domain>
+```
+
+Запуск:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env.production ps
+curl -i https://<your-domain>/health
+```
+
+Сервисы:
+
+```text
+web
+  -> Caddy
+  -> HTTPS
+  -> serves apps/web/dist
+  -> proxies /api/*, /webhooks/telegram, /health to api:3000
+
+api
+  -> runs pnpm prisma:migrate:deploy && pnpm start
+  -> exposes internal port 3000 only to compose network
+
+worker
+  -> runs pnpm worker:start
+  -> sends due reminder deliveries
+
+postgres
+  -> stores production data in nuqora_pg volume
+```
+
+После проверки `/health` установи webhook:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec api pnpm telegram:set-webhook
 ```
 
 ## Вариант A — Render
@@ -117,7 +187,11 @@ fly deploy
 
 Если worker отдельный, добавь process group в `fly.toml`.
 
-## Frontend / Mini App деплой
+## Frontend / Web App деплой
+
+Текущий MVP разворачивает веб-приложение, не Telegram Mini App.
+В VM-варианте `web` service собирает `apps/web/dist` и Caddy отдаёт его с
+основного домена.
 
 Если frontend отдельный:
 
@@ -139,9 +213,9 @@ serve /app
 Для MVP проще один домен:
 
 ```text
-https://app.yourdomain.com/api/...
-https://app.yourdomain.com/webhooks/telegram
-https://app.yourdomain.com/app
+https://nuqora.com/
+https://nuqora.com/api/...
+https://nuqora.com/webhooks/telegram
 ```
 
 ## Telegram production setup
@@ -155,7 +229,7 @@ pnpm telegram:set-webhook
 Webhook URL:
 
 ```text
-https://api.yourdomain.com/webhooks/telegram
+https://nuqora.com/webhooks/telegram
 ```
 
 Обязательно:
@@ -182,7 +256,8 @@ pnpm prisma:migrate:deploy
 Корневой `Dockerfile` собирает production image:
 
 ```bash
-docker build -t nuqora-api .
+docker build --target runner -t nuqora-api .
+docker build --target web -t nuqora-web .
 docker run --rm -p 3000:3000 --env-file .env nuqora-api
 ```
 

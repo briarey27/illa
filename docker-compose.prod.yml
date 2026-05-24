@@ -1,0 +1,66 @@
+x-api-image: &api-image
+  image: nuqora-api:${NUQORA_IMAGE_TAG:-latest}
+  build:
+    context: .
+    target: runner
+  env_file:
+    - ${NUQORA_ENV_FILE:-.env.production}
+  environment:
+    HOST: 0.0.0.0
+    PORT: 3000
+  restart: unless-stopped
+
+services:
+  web:
+    image: nuqora-web:${NUQORA_IMAGE_TAG:-latest}
+    build:
+      context: .
+      target: web
+    environment:
+      NUQORA_SITE_ADDRESS: ${NUQORA_SITE_ADDRESS:?NUQORA_SITE_ADDRESS is required}
+      CADDY_EMAIL: ${CADDY_EMAIL:-admin@nuqora.local}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - nuqora_caddy_data:/data
+      - nuqora_caddy_config:/config
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  api:
+    <<: *api-image
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "3000"
+
+  worker:
+    <<: *api-image
+    command: ["sh", "-c", "pnpm worker:start"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nuqora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-nuqora}
+    volumes:
+      - nuqora_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-nuqora} -d $${POSTGRES_DB:-nuqora}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  nuqora_pg:
+  nuqora_caddy_data:
+  nuqora_caddy_config:

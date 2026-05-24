@@ -7,7 +7,7 @@
 - принимать Telegram webhook через публичный HTTPS tunnel;
 - обрабатывать текст и голос;
 - сохранять записи в Postgres;
-- смотреть Mini App/Web App локально;
+- смотреть Web App локально;
 - проверять напоминания;
 - работать с Codex в WebStorm.
 
@@ -129,27 +129,24 @@ pnpm telegram:set-webhook
 
 Или вручную через script, который должен быть создан в задаче Telegram integration.
 
-## 7. Telegram Mini App локально
+## 7. Web App локально
 
-Mini App должен открываться по HTTPS. В dev режиме:
-
-```text
-Telegram Bot button -> PUBLIC_APP_URL/app
-```
-
-Если frontend на отдельном порту:
+Текущий MVP использует веб-приложение. Запусти frontend на отдельном порту:
 
 ```bash
 pnpm web:dev
 ```
 
-и туннель на frontend:
+По умолчанию frontend делает same-origin запросы в `/api/*`, а Vite dev server
+проксирует `/api`, `/health` и `/webhooks/telegram` на backend
+`http://localhost:3000`. Если API вынесен на другой origin, задай
+`VITE_API_BASE_URL`.
+
+Для внешней проверки можно поднять туннель на frontend:
 
 ```bash
 ngrok http 5173
 ```
-
-Но для MVP проще отдавать Mini App через backend или один public dev URL.
 
 ## 8. Reminder worker
 

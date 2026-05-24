@@ -43,4 +43,45 @@ describe("deploy configuration", () => {
     expect(packageJson.dependencies.prisma).toBeDefined();
     expect(packageJson.devDependencies.prisma).toBeUndefined();
   });
+
+  it("defines a VM production compose stack with web, api, worker, and postgres", () => {
+    const compose = readFileSync(
+      resolve(repoRoot, "docker-compose.prod.yml"),
+      "utf8"
+    );
+
+    expect(compose).toContain("web:");
+    expect(compose).toContain("api:");
+    expect(compose).toContain("worker:");
+    expect(compose).toContain("postgres:");
+    expect(compose).toContain("target: web");
+    expect(compose).toContain("target: runner");
+    expect(compose).toContain("pnpm worker:start");
+    expect(compose).toContain("80:80");
+    expect(compose).toContain("443:443");
+  });
+
+  it("routes the production web domain to static assets and API endpoints", () => {
+    const caddyfile = readFileSync(resolve(repoRoot, "deploy/Caddyfile"), "utf8");
+
+    expect(caddyfile).toContain("{$NUQORA_SITE_ADDRESS}");
+    expect(caddyfile).toContain("root * /srv");
+    expect(caddyfile).toContain("try_files {path} /index.html");
+    expect(caddyfile).toContain("reverse_proxy @api api:3000");
+    expect(caddyfile).toContain("/webhooks/telegram");
+  });
+
+  it("documents required VM production environment variables", () => {
+    const envExample = readFileSync(
+      resolve(repoRoot, ".env.production.example"),
+      "utf8"
+    );
+
+    expect(envExample).toContain("NUQORA_SITE_ADDRESS=");
+    expect(envExample).toContain("DATABASE_URL=");
+    expect(envExample).toContain("POSTGRES_PASSWORD=");
+    expect(envExample).toContain("OPENAI_API_KEY=");
+    expect(envExample).toContain("TELEGRAM_BOT_TOKEN=");
+    expect(envExample).toContain("TELEGRAM_WEBHOOK_SECRET=");
+  });
 });

@@ -1,0 +1,16 @@
+{
+	email {$CADDY_EMAIL:admin@nuqora.local}
+}
+
+{$NUQORA_SITE_ADDRESS} {
+	encode zstd gzip
+
+	@api path /api/* /webhooks/telegram /health
+	reverse_proxy @api api:3000
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

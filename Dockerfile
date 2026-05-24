@@ -16,6 +16,10 @@ COPY . .
 RUN pnpm prisma:generate
 RUN pnpm build
 
+FROM caddy:2-alpine AS web
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/web/dist /srv
+
 FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production

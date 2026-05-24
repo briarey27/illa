@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import "./app.css";
+import { resolveApiBaseUrl } from "./config";
 
 type EntryType =
   | "reminder"
@@ -92,7 +93,7 @@ export function App() {
   const [entries, setEntries] = useState<Entry[]>(demoEntries);
   const [finance, setFinance] = useState<FinanceSummary>(demoFinance);
   const telegramId = "70001";
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000";
+  const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
   useEffect(() => {
     async function loadData() {
@@ -139,7 +140,7 @@ export function App() {
         <div className="sync-pill">dev user {telegramId}</div>
       </header>
 
-      <nav className="tabs" aria-label="Mini App sections">
+      <nav className="tabs" aria-label="Web App sections">
         {tabs.map((tab) => (
           <button
             aria-current={activeTab === tab.id ? "page" : undefined}
@@ -306,7 +307,7 @@ async function markIncome(
 
   await fetch(`${apiBaseUrl}/api/entries/${entry.id}?telegramId=${telegramId}`, {
     body: JSON.stringify({
-      correctionText: "Marked as income in Mini App",
+      correctionText: "Marked as income in Web App",
       needsConfirmation: false,
       type: "income"
     }),

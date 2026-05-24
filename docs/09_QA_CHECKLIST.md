@@ -66,7 +66,7 @@ oversized voice rejected politely
 raw audio deleted
 ```
 
-## Mini App cases
+## Web App cases
 
 ```text
 - open Today
@@ -105,8 +105,11 @@ check DB has no user rows
 ## Production preflight
 
 ```text
+[ ] .env.production создан из .env.production.example
+[ ] docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build отработал
 [ ] healthcheck 200
 [ ] migrations applied
+[ ] web app opens at production domain
 [ ] webhook points to production
 [ ] reminder worker running
 [ ] logs redacted
