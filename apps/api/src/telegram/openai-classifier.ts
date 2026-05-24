@@ -148,9 +148,12 @@ function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8")) as unknown;
 }
 
-function normalizeSchemaForOpenAI(value: unknown): unknown {
+function normalizeSchemaForOpenAI(
+  value: unknown,
+  inPropertiesMap = false
+): unknown {
   if (Array.isArray(value)) {
-    return value.map(normalizeSchemaForOpenAI);
+    return value.map((item) => normalizeSchemaForOpenAI(item));
   }
 
   if (!isRecord(value)) {
@@ -160,17 +163,19 @@ function normalizeSchemaForOpenAI(value: unknown): unknown {
   const normalized: Record<string, unknown> = {};
 
   for (const [key, childValue] of Object.entries(value)) {
-    if (
-      key === "$schema" ||
-      key === "$id" ||
-      key === "title" ||
-      unsupportedStrictSchemaKeywords.has(key)
-    ) {
+    if (inPropertiesMap) {
+      normalized[key] = normalizeSchemaForOpenAI(childValue);
+      continue;
+    }
+
+    if (shouldDropSchemaKeyword(key)) {
       continue;
     }
 
     normalized[key === "const" ? "enum" : key] =
-      key === "const" ? [childValue] : normalizeSchemaForOpenAI(childValue);
+      key === "const"
+        ? [childValue]
+        : normalizeSchemaForOpenAI(childValue, key === "properties");
   }
 
   const rawType = normalized.type;
@@ -209,6 +214,15 @@ function normalizeSchemaForOpenAI(value: unknown): unknown {
   }
 
   return normalized;
+}
+
+function shouldDropSchemaKeyword(key: string): boolean {
+  return (
+    key === "$schema" ||
+    key === "$id" ||
+    key === "title" ||
+    unsupportedStrictSchemaKeywords.has(key)
+  );
 }
 
 function enumValueMatchesType(value: unknown, schemaType: string): boolean {

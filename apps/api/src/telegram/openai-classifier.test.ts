@@ -130,9 +130,23 @@ describe("OpenAIIntakeClassifier", () => {
     const format = createOpenAIStructuredOutputTextFormat(
       readJson<unknown>(contractPath)
     );
+    const schema = format.schema as {
+      properties: {
+        items: {
+          items: {
+            properties: Record<string, unknown>;
+            required: string[];
+          };
+        };
+      };
+    };
     const schemaText = JSON.stringify(format.schema);
 
     expect(format.strict).toBe(true);
+    expect(schema.properties.items.items.properties.title).toEqual({
+      type: "string"
+    });
+    expect(schema.properties.items.items.required).toContain("title");
     expect(schemaText).not.toContain("\"type\":[");
     expect(schemaText).not.toContain("\"format\"");
     expect(schemaText).not.toContain("\"minimum\"");
