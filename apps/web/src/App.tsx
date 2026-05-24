@@ -3,6 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import "./app.css";
 import { resolveApiBaseUrl } from "./config";
 
+type SessionUser = {
+  firstName: string | null;
+  telegramId: string;
+};
+
+type TelegramLoginPayload = Record<string, number | string | undefined>;
+
 type EntryType =
   | "reminder"
   | "task"
@@ -88,18 +95,195 @@ const demoFinance: FinanceSummary = {
   net: "1162.00"
 };
 
-export function App() {
+type AppProps = {
+  initialPath?: string;
+};
+
+export function App(props: AppProps) {
+  const path = props.initialPath ?? getCurrentPath();
+
+  if (path.startsWith("/app")) {
+    return <DashboardAuthGate />;
+  }
+
+  return <LandingPage />;
+}
+
+function LandingPage() {
+  return (
+    <main className="landing-shell">
+      <header className="landing-header">
+        <strong>Nuqora</strong>
+        <a href="/app">Log in</a>
+      </header>
+
+      <section className="landing-hero" aria-label="Nuqora">
+        <div className="landing-copy">
+          <p className="eyebrow">Telegram-first personal operations</p>
+          <h1>Nuqora</h1>
+          <p>
+            Capture tasks, reminders, expenses, notes, links, ideas and watchlists
+            from plain Telegram messages.
+          </p>
+          <div className="landing-actions">
+            <a className="primary-link" href="/app">
+              Log in with Telegram
+            </a>
+            <a className="secondary-link" href="https://t.me/nuqora_bot">
+              Open bot
+            </a>
+          </div>
+        </div>
+
+        <div className="landing-preview" aria-label="Structured output preview">
+          <div>
+            <span>Inbox</span>
+            <strong>потратил 12 евро на кофе</strong>
+          </div>
+          <div>
+            <span>Entry</span>
+            <strong>expense · 12 EUR</strong>
+          </div>
+          <div>
+            <span>Review</span>
+            <strong>needs confirmation</strong>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function DashboardAuthGate() {
+  const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [status, setStatus] = useState<"checking" | "anonymous" | "authenticated">(
+    "checking"
+  );
+
+  useEffect(() => {
+    async function loadSession() {
+      const response = await fetch(`${apiBaseUrl}/api/auth/me`, {
+        credentials: "include"
+      });
+
+      if (!response.ok) {
+        setStatus("anonymous");
+        return;
+      }
+
+      const payload = (await response.json()) as { user: SessionUser };
+      setSessionUser(payload.user);
+      setStatus("authenticated");
+    }
+
+    void loadSession().catch(() => {
+      setStatus("anonymous");
+    });
+  }, [apiBaseUrl]);
+
+  if (status === "checking") {
+    return (
+      <main className="auth-shell">
+        <p className="eyebrow">Nuqora</p>
+        <h1>Checking session</h1>
+      </main>
+    );
+  }
+
+  if (!sessionUser) {
+    return (
+      <LoginPanel
+        onAuthenticated={(user) => {
+          setSessionUser(user);
+          setStatus("authenticated");
+        }}
+      />
+    );
+  }
+
+  return <DashboardApp sessionUser={sessionUser} />;
+}
+
+function LoginPanel(props: { onAuthenticated: (user: SessionUser) => void }) {
+  const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+  const [error, setError] = useState<string | null>(null);
+  const { onAuthenticated } = props;
+
+  useEffect(() => {
+    const botUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME ?? "nuqora_bot";
+    const script = document.createElement("script");
+
+    window.onNuqoraTelegramAuth = async (telegramUser: TelegramLoginPayload) => {
+      setError(null);
+      const response = await fetch(`${apiBaseUrl}/api/auth/telegram`, {
+        body: JSON.stringify(telegramUser),
+        credentials: "include",
+        headers: {
+          "content-type": "application/json"
+        },
+        method: "POST"
+      });
+
+      if (response.ok) {
+        const payload = (await response.json()) as { user: SessionUser };
+        onAuthenticated(payload.user);
+        return;
+      }
+
+      setError("Telegram login failed");
+    };
+
+    script.async = true;
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.dataset.onauth = "onNuqoraTelegramAuth(user)";
+    script.dataset.requestAccess = "write";
+    script.dataset.size = "large";
+    script.dataset.telegramLogin = botUsername;
+
+    const target = document.getElementById("telegram-login-target");
+    target?.append(script);
+
+    return () => {
+      script.remove();
+      delete window.onNuqoraTelegramAuth;
+    };
+  }, [apiBaseUrl, onAuthenticated]);
+
+  return (
+    <main className="auth-shell">
+      <a className="back-link" href="/">
+        Nuqora
+      </a>
+      <section className="auth-panel" aria-label="Login">
+        <p className="eyebrow">Private beta</p>
+        <h1>Dashboard access</h1>
+        <p>Use the Telegram account you use with the Nuqora bot.</p>
+        <div id="telegram-login-target" className="telegram-login-target" />
+        {error && <p className="auth-error">{error}</p>}
+        <a className="secondary-link" href="https://t.me/nuqora_bot">
+          Open @nuqora_bot
+        </a>
+      </section>
+    </main>
+  );
+}
+
+function DashboardApp(props: { sessionUser: SessionUser }) {
   const [activeTab, setActiveTab] = useState<Tab>("today");
   const [entries, setEntries] = useState<Entry[]>(demoEntries);
   const [finance, setFinance] = useState<FinanceSummary>(demoFinance);
-  const telegramId = "70001";
   const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
   useEffect(() => {
     async function loadData() {
       const [entriesResponse, financeResponse] = await Promise.all([
-        fetch(`${apiBaseUrl}/api/entries?telegramId=${telegramId}`),
-        fetch(`${apiBaseUrl}/api/finance/summary?telegramId=${telegramId}`)
+        fetch(`${apiBaseUrl}/api/entries`, {
+          credentials: "include"
+        }),
+        fetch(`${apiBaseUrl}/api/finance/summary`, {
+          credentials: "include"
+        })
       ]);
 
       if (entriesResponse.ok) {
@@ -137,7 +321,18 @@ export function App() {
           <p className="eyebrow">Nuqora</p>
           <h1>Inbox, structured</h1>
         </div>
-        <div className="sync-pill">dev user {telegramId}</div>
+        <div className="app-header-controls">
+          <div className="sync-pill">
+            {props.sessionUser.firstName ?? props.sessionUser.telegramId}
+          </div>
+          <button
+            className="logout-button"
+            onClick={() => void logout(apiBaseUrl)}
+            type="button"
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <nav className="tabs" aria-label="Web App sections">
@@ -160,7 +355,7 @@ export function App() {
           <EntryList
             entries={todayEntries}
             onMarkIncome={(entry) =>
-              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+              void markIncome(entry, apiBaseUrl, setEntries)
             }
             title="Today"
           />
@@ -172,7 +367,7 @@ export function App() {
           <EntryList
             entries={entries}
             onMarkIncome={(entry) =>
-              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+              void markIncome(entry, apiBaseUrl, setEntries)
             }
             title="All Entries"
           />
@@ -187,7 +382,7 @@ export function App() {
               (entry) => entry.type === "expense" || entry.type === "income"
             )}
             onMarkIncome={(entry) =>
-              void markIncome(entry, apiBaseUrl, telegramId, setEntries)
+              void markIncome(entry, apiBaseUrl, setEntries)
             }
             title="Operations"
           />
@@ -290,7 +485,6 @@ function EntryList(props: {
 async function markIncome(
   entry: Entry,
   apiBaseUrl: string,
-  telegramId: string,
   setEntries: (updater: (entries: Entry[]) => Entry[]) => void
 ): Promise<void> {
   setEntries((entries) =>
@@ -305,12 +499,13 @@ async function markIncome(
     )
   );
 
-  await fetch(`${apiBaseUrl}/api/entries/${entry.id}?telegramId=${telegramId}`, {
+  await fetch(`${apiBaseUrl}/api/entries/${entry.id}`, {
     body: JSON.stringify({
       correctionText: "Marked as income in Web App",
       needsConfirmation: false,
       type: "income"
     }),
+    credentials: "include",
     headers: {
       "content-type": "application/json"
     },
@@ -318,9 +513,29 @@ async function markIncome(
   });
 }
 
+async function logout(apiBaseUrl: string): Promise<void> {
+  await fetch(`${apiBaseUrl}/api/auth/logout`, {
+    credentials: "include",
+    method: "POST"
+  });
+  window.location.href = "/app";
+}
+
+function getCurrentPath(): string {
+  return window.location.pathname;
+}
+
 function formatTime(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit"
   }).format(new Date(value));
+}
+
+declare global {
+  interface Window {
+    onNuqoraTelegramAuth?: (
+      telegramUser: TelegramLoginPayload
+    ) => Promise<void>;
+  }
 }

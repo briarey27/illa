@@ -4,10 +4,18 @@
 
 ```text
 https://nuqora.app/
-  -> сейчас отдаёт Web App shell
+  -> публичный landing
 
-https://nuqora.app/api/*
-  -> production dev-auth по telegramId отключён
+https://nuqora.app/app
+  -> dashboard, требует Telegram session cookie
+
+https://nuqora.app/api/auth/*
+  -> Telegram login, current session, logout
+
+https://nuqora.app/api/entries
+https://nuqora.app/api/finance/summary
+  -> в production берут пользователя из session cookie
+  -> dev-auth по telegramId query отключён
 
 https://nuqora.app/webhooks/telegram
   -> защищён Telegram secret token
@@ -42,35 +50,7 @@ Nuqora beta пока доступна по приглашению.
 Неразрешённые пользователи не создают записи, не расходуют quota и не вызывают
 AI/transcription.
 
-## Что сделать на VM после deploy этого среза
-
-Узнать свой Telegram user id. Если ты уже писал боту до allowlist, можно взять
-его из production DB:
-
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres \
-  psql -U nuqora -d nuqora -c 'select "telegramId", "createdAt" from users order by "createdAt" desc limit 10;'
-```
-
-В `.env.production` задать:
-
-```env
-TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>
-```
-
-Перезапустить API и worker:
-
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build api worker
-```
-
-Проверить:
-
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production logs -n 100 api
-```
-
-## Следующий auth срез
+## Сделано в web auth срезе
 
 ```text
 /                      -> публичный landing
@@ -85,27 +65,73 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -n 100
 Session cookie:
 
 ```text
+name: nuqora_session
 HttpOnly
 Secure
 SameSite=Lax
+Max-Age: 30 days
+signed with SESSION_SECRET
 ```
 
 Telegram auth verification:
 
 ```text
-Frontend получает Telegram login payload
+Frontend получает Telegram Login Widget payload
 Backend проверяет hash через TELEGRAM_BOT_TOKEN
+Backend отклоняет auth_date старше 24 часов
 Backend создаёт/находит User + AuthIdentity(provider=telegram)
 Backend выдаёт session cookie
 ```
 
-## После auth среза
+## Что сделать на VM после deploy этого среза
+
+Узнать свой Telegram user id. Если ты уже писал боту до allowlist, можно взять
+его из production DB:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres \
+  psql -U nuqora -d nuqora -c 'select "telegramId", "createdAt" from users order by "createdAt" desc limit 10;'
+```
+
+В `.env.production` задать:
+
+```env
+SESSION_SECRET=<long-random-secret>
+TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>
+```
+
+Если `SESSION_SECRET` ещё не задан, сгенерировать:
+
+```bash
+openssl rand -hex 32
+```
+
+В BotFather привязать домен для Telegram Login Widget:
 
 ```text
-1. Перенести текущий dashboard UI под /app.
-2. Сделать публичный лендинг на /.
-3. Убрать production-зависимость web UI от telegramId query.
-4. Добавить тесты на protected routes.
-5. Обновить BotFather domain/login настройки для nuqora.app.
-6. После этого подключать реальный OpenAI classifier/transcriber.
+/setdomain
+@nuqora_bot
+nuqora.app
+```
+
+Перезапустить web, API и worker:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build web api worker
+```
+
+Проверить:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production logs -n 100 api
+```
+
+## Следующие шаги после web auth
+
+```text
+1. Прогнать VM smoke-test для /, /app, /api/auth/me и Telegram login.
+2. Проверить, что /api/entries без cookie возвращает 401.
+3. Оставить TELEGRAM_ALLOWED_USER_IDS включённым на beta-период.
+4. Добавить privacy/legal текст на публичный landing.
+5. После этого подключать реальный OpenAI classifier/transcriber.
 ```

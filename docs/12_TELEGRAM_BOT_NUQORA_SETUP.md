@@ -127,6 +127,17 @@ delete_me - удалить мои данные
 
 Примечание: Telegram-кнопка Start всё равно может отправить `/start`. На текущем MVP-этапе отдельный `/start` handler не описан в этом документе, поэтому smoke-test лучше делать обычным текстовым сообщением.
 
+Для Web App login через Telegram Login Widget привяжи production-домен к боту:
+
+```text
+/setdomain
+@nuqora_bot
+nuqora.app
+```
+
+Если username бота отличается, выбери фактический username. Домен указывается
+без `https://` и без path.
+
 ## 4. Создать webhook secret
 
 Сгенерируй отдельный secret для проверки Telegram webhook:
@@ -164,6 +175,7 @@ OPENAI_API_KEY=
 TELEGRAM_BOT_TOKEN=<token-from-botfather>
 TELEGRAM_WEBHOOK_SECRET=<random-hex-secret>
 TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]
+SESSION_SECRET=<long-random-session-secret>
 DATABASE_URL=postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public
 APP_BASE_URL=http://localhost:3000
 PUBLIC_APP_URL=https://<public-tunnel-or-domain>
@@ -328,6 +340,8 @@ max voice file size: 20 MB
 [ ] TELEGRAM_BOT_TOKEN задан в production secrets
 [ ] TELEGRAM_WEBHOOK_SECRET задан в production secrets
 [ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
+[ ] SESSION_SECRET задан длинным случайным значением
+[ ] BotFather /setdomain указывает на production domain
 [ ] PUBLIC_APP_URL начинается с https://
 [ ] GET /health отвечает 200
 [ ] POST /webhooks/telegram доступен из интернета

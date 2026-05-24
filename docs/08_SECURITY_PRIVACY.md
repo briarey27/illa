@@ -74,14 +74,18 @@
 - быстро отвечать 200 после постановки в обработку
 ```
 
-## Mini App auth
+## Web App auth
 
 Для production:
 
 ```text
-- валидировать Telegram WebApp initData на backend
+- валидировать Telegram Login Widget payload на backend
+- проверять hash через TELEGRAM_BOT_TOKEN
+- отклонять auth_date старше 24 часов
 - не доверять user id с frontend
-- session/JWT выдавать только после успешной проверки initData
+- session cookie выдавать только после успешной проверки Telegram payload
+- cookie: HttpOnly, Secure, SameSite=Lax
+- подписывать session через SESSION_SECRET
 ```
 
 Для dev можно временно иметь dev auth, но с явным guard:
@@ -130,6 +134,7 @@ production secrets только в provider dashboard
 [x] /delete_me работает
 [x] webhook secret validation включён
 [x] Telegram beta allowlist включается через TELEGRAM_ALLOWED_USER_IDS
+[x] production Web App dashboard закрыт session auth
 [ ] raw audio не сохраняется
 [x] logs redacted
 [x] rate limits есть

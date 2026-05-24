@@ -1,3 +1,4 @@
+export * from "./auth-repository.js";
 export * from "./entries-correction-repository.js";
 export * from "./entries-read-repository.js";
 export * from "./intake-repository.js";

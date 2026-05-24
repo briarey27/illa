@@ -83,6 +83,7 @@ describe("deploy configuration", () => {
     expect(envExample).toContain("NUQORA_SITE_ADDRESS=");
     expect(envExample).toContain("DATABASE_URL=");
     expect(envExample).toContain("POSTGRES_PASSWORD=");
+    expect(envExample).toContain("SESSION_SECRET=");
     expect(envExample).toContain("OPENAI_API_KEY=");
     expect(envExample).toContain("TELEGRAM_BOT_TOKEN=");
     expect(envExample).toContain("TELEGRAM_WEBHOOK_SECRET=");

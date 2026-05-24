@@ -1,4 +1,4 @@
-import { type FastifyInstance, type FastifyReply } from "fastify";
+import { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 
 import {
   type EntryStatus,
@@ -6,6 +6,7 @@ import {
   entryStatuses,
   entryTypes
 } from "@nuqora/database";
+import { type SessionUser } from "../auth/session.js";
 
 export type EntryListItem = {
   id: string;
@@ -80,6 +81,7 @@ export type EntriesWriteRepository = {
 
 export type EntriesRoutesOptions = {
   allowDevAuth: boolean;
+  getSessionUser?: (request: FastifyRequest) => SessionUser | null;
   readRepository: EntriesReadRepository;
   writeRepository: EntriesWriteRepository;
 };
@@ -118,8 +120,9 @@ export async function registerEntriesRoutes(
   app.get<{ Querystring: EntriesQuery }>("/api/entries", async (request, reply) => {
     const telegramId = requireTelegramId(
       request.query.telegramId,
+      request,
       reply,
-      options.allowDevAuth
+      options
     );
 
     if (!telegramId.ok) {
@@ -145,8 +148,9 @@ export async function registerEntriesRoutes(
     async (request, reply) => {
       const telegramId = requireTelegramId(
         request.query.telegramId,
+        request,
         reply,
-        options.allowDevAuth
+        options
       );
 
       if (!telegramId.ok) {
@@ -177,8 +181,9 @@ export async function registerEntriesRoutes(
   }>("/api/entries/:id", async (request, reply) => {
     const telegramId = requireTelegramId(
       request.query.telegramId,
+      request,
       reply,
-      options.allowDevAuth
+      options
     );
 
     if (!telegramId.ok) {
@@ -224,16 +229,26 @@ function serializeEntry(entry: EntryListItem) {
 
 function requireTelegramId(
   telegramId: string | undefined,
+  request: FastifyRequest,
   reply: FastifyReply,
-  allowDevAuth: boolean
+  options: EntriesRoutesOptions
 ):
   | { ok: true; value: string }
   | { ok: false; response: ReturnType<FastifyReply["send"]> } {
-  if (!allowDevAuth) {
+  const sessionUser = options.getSessionUser?.(request);
+
+  if (sessionUser) {
+    return {
+      ok: true,
+      value: sessionUser.telegramId
+    };
+  }
+
+  if (!options.allowDevAuth) {
     return {
       ok: false,
-      response: reply.code(403).send({
-        error: "dev Telegram auth is disabled"
+      response: reply.code(401).send({
+        error: "authentication required"
       })
     };
   }

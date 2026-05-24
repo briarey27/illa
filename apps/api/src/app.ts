@@ -1,6 +1,7 @@
 import {
   PrismaEntriesCorrectionRepository,
   PrismaEntriesReadRepository,
+  PrismaAuthRepository,
   PrismaIntakeRepository,
   PrismaUsageQuotaRepository,
   PrismaUserDeletionRepository,
@@ -11,6 +12,12 @@ import {
 } from "@nuqora/database";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 
+import {
+  registerAuthRoutes,
+  type AuthRepository,
+  type AuthUser
+} from "./auth/telegram-auth.js";
+import { createSessionManager, type SessionManager } from "./auth/session.js";
 import {
   registerEntriesRoutes,
   type EntriesReadRepository,
@@ -39,6 +46,12 @@ import {
 } from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
+  auth?: {
+    repository?: AuthRepository;
+    sessionManager?: SessionManager | null;
+    sessionSecret?: string;
+    telegramBotToken?: string;
+  };
   entries?: {
     allowDevAuth?: boolean;
     readRepository?: EntriesReadRepository;
@@ -134,8 +147,23 @@ class LazyPrismaUserDeletionService {
   }
 }
 
+class LazyPrismaAuthRepository implements AuthRepository {
+  private repository: PrismaAuthRepository | null = null;
+
+  async upsertTelegramUser(input: AuthUser): Promise<AuthUser> {
+    if (!this.repository) {
+      this.repository = new PrismaAuthRepository(await getPrismaClient());
+    }
+
+    return this.repository.upsertTelegramUser(input);
+  }
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
-  const { entries, telegram, ...fastifyOptions } = options;
+  const { auth, entries, telegram, ...fastifyOptions } = options;
+  const sessionManager =
+    auth?.sessionManager ??
+    createSessionManager(auth?.sessionSecret ?? process.env.SESSION_SECRET);
   const app = fastify({
     ...fastifyOptions,
     logger:
@@ -149,6 +177,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     status: "ok"
   }));
 
+  void registerAuthRoutes(app, {
+    repository: auth?.repository ?? new LazyPrismaAuthRepository(),
+    sessionManager,
+    telegramBotToken: auth?.telegramBotToken ?? process.env.TELEGRAM_BOT_TOKEN
+  });
   void registerTelegramWebhook(app, {
     allowedUserIds:
       telegram?.allowedUserIds ??
@@ -159,6 +192,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
   void registerEntriesRoutes(app, {
     allowDevAuth: entries?.allowDevAuth ?? process.env.NODE_ENV !== "production",
+    getSessionUser: (request) => sessionManager?.readCookie(request.headers.cookie) ?? null,
     readRepository: entries?.readRepository ?? createDefaultEntriesReadRepository(),
     writeRepository:
       entries?.writeRepository ?? createDefaultEntriesWriteRepository()

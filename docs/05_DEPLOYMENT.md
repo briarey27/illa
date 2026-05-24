@@ -34,6 +34,7 @@ Telegram webhook: https://nuqora.com/webhooks/telegram
 NODE_ENV=production
 APP_ENV=production
 NUQORA_SITE_ADDRESS=https://nuqora.com
+SESSION_SECRET=
 APP_BASE_URL=https://nuqora.com
 PUBLIC_APP_URL=https://nuqora.com
 DATABASE_URL=
@@ -54,11 +55,13 @@ LOG_LEVEL=info
 
 ```text
 [ ] production env vars заданы
+[ ] SESSION_SECRET задан длинным случайным значением
 [ ] DATABASE_URL ведёт в managed Postgres
 [x] миграции применяются на deploy через `pnpm deploy:start`
 [x] /health отвечает 200 в API и используется как healthcheck
 [x] webhook secret проверяется
 [x] Telegram beta allowlist доступен через `TELEGRAM_ALLOWED_USER_IDS`
+[x] /app закрыт Telegram session auth
 [ ] Telegram webhook установлен на production URL
 [ ] reminder worker запущен
 [x] logs без raw private messages
@@ -92,6 +95,7 @@ cp .env.production.example .env.production
 ```text
 NUQORA_SITE_ADDRESS=https://<your-domain>
 CADDY_EMAIL=<ops-email>
+SESSION_SECRET=<long-random-session-secret>
 POSTGRES_PASSWORD=<long-random-password>
 DATABASE_URL=postgresql://nuqora:<same-password>@postgres:5432/nuqora?schema=public
 OPENAI_API_KEY=<secret>
@@ -100,6 +104,12 @@ TELEGRAM_WEBHOOK_SECRET=<long-random-secret>
 TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]
 APP_BASE_URL=https://<your-domain>
 PUBLIC_APP_URL=https://<your-domain>
+```
+
+Сгенерировать `SESSION_SECRET` можно так:
+
+```bash
+openssl rand -hex 32
 ```
 
 В production пустой `TELEGRAM_ALLOWED_USER_IDS` закрывает Telegram intake для
@@ -132,6 +142,8 @@ web
   -> Caddy
   -> HTTPS
   -> serves apps/web/dist
+  -> serves public landing on /
+  -> serves authenticated Web App shell on /app
   -> proxies /api/*, /webhooks/telegram, /health to api:3000
 
 api
@@ -232,6 +244,7 @@ serve /app
 
 ```text
 https://nuqora.com/
+https://nuqora.com/app
 https://nuqora.com/api/...
 https://nuqora.com/webhooks/telegram
 ```
@@ -258,6 +271,16 @@ https://nuqora.com/webhooks/telegram
 - idempotency by telegram update_id/message_id
 - no duplicate entries on retry
 ```
+
+Для Web App login через Telegram Login Widget в BotFather должен быть привязан домен:
+
+```text
+/setdomain
+@nuqora_bot
+nuqora.com
+```
+
+Для текущего production-домена используй `nuqora.app`.
 
 ## Миграции
 

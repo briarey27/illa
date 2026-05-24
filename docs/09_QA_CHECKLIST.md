@@ -75,12 +75,13 @@ raw audio deleted
 ## Web App cases
 
 ```text
-- open Today
-- open All Entries
-- filter by expense
-- open Finance current month
-- edit category
-- delete entry
+- open / and see public landing
+- open /app without session -> Telegram login screen
+- login with Telegram account that is also in TELEGRAM_ALLOWED_USER_IDS
+- /app shows Today, All Entries, Finance, Settings
+- /api/entries without session cookie returns 401 in production mode
+- Sign out clears session and returns to /app login
+- Mark income correction works from authenticated dashboard
 ```
 
 ## Reminder cases
@@ -113,11 +114,14 @@ check DB has no user rows
 
 ```text
 [ ] .env.production создан из .env.production.example
+[ ] SESSION_SECRET задан и не совпадает с example value
 [ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
+[ ] BotFather /setdomain указывает на production domain
 [ ] docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build отработал
 [ ] healthcheck 200
 [ ] migrations applied
-[ ] web app opens at production domain
+[ ] landing opens at production domain /
+[ ] dashboard opens at production domain /app only after Telegram login
 [ ] webhook points to production
 [ ] reminder worker running
 [ ] logs redacted

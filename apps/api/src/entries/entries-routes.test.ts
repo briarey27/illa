@@ -1,3 +1,5 @@
+import { createHash, createHmac } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.js";
@@ -5,6 +7,30 @@ import {
   type EntriesReadRepository,
   type EntriesWriteRepository
 } from "./entries-routes.js";
+
+const botToken = "123456:telegram-bot-token";
+const sessionSecret = "test-session-secret-with-enough-entropy";
+
+function createAuthPayload() {
+  const payload = {
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    first_name: "Slava",
+    id: "70001"
+  };
+  const dataCheckString = Object.entries(payload)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+  const secretKey = createHash("sha256").update(botToken).digest();
+  const hash = createHmac("sha256", secretKey)
+    .update(dataCheckString)
+    .digest("hex");
+
+  return {
+    ...payload,
+    hash
+  };
+}
 
 function createRepositories(): {
   readRepository: EntriesReadRepository;
@@ -168,7 +194,7 @@ describe("entries API", () => {
     await app.close();
   });
 
-  it("rejects dev Telegram id auth in production mode", async () => {
+  it("rejects unauthenticated entries requests in production mode", async () => {
     const repositories = createRepositories();
     const app = buildApp({
       entries: {
@@ -183,9 +209,110 @@ describe("entries API", () => {
       url: "/api/entries?telegramId=70001"
     });
 
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual({
-      error: "dev Telegram auth is disabled"
+      error: "authentication required"
+    });
+
+    await app.close();
+  });
+
+  it("returns entries for an authenticated production session without telegramId query", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      auth: {
+        repository: {
+          async upsertTelegramUser(input) {
+            return input;
+          }
+        },
+        sessionSecret,
+        telegramBotToken: botToken
+      },
+      entries: {
+        allowDevAuth: false,
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+    const loginResponse = await app.inject({
+      method: "POST",
+      payload: createAuthPayload(),
+      url: "/api/auth/telegram"
+    });
+    const session = String(loginResponse.headers["set-cookie"]).split(";")[0];
+
+    const response = await app.inject({
+      headers: {
+        cookie: session
+      },
+      method: "GET",
+      url: "/api/entries?type=reminder&status=scheduled"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      entries: [
+        {
+          amount: null,
+          createdAt: "2026-05-18T10:00:00.000Z",
+          currency: null,
+          dueAt: "2026-05-18T12:00:00.000Z",
+          id: "entry_1",
+          needsConfirmation: false,
+          status: "scheduled",
+          title: "позвонить врачу",
+          type: "reminder"
+        }
+      ]
+    });
+
+    await app.close();
+  });
+
+  it("returns finance summary for an authenticated production session without telegramId query", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      auth: {
+        repository: {
+          async upsertTelegramUser(input) {
+            return input;
+          }
+        },
+        sessionSecret,
+        telegramBotToken: botToken
+      },
+      entries: {
+        allowDevAuth: false,
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+    const loginResponse = await app.inject({
+      method: "POST",
+      payload: createAuthPayload(),
+      url: "/api/auth/telegram"
+    });
+    const session = String(loginResponse.headers["set-cookie"]).split(";")[0];
+
+    const response = await app.inject({
+      headers: {
+        cookie: session
+      },
+      method: "GET",
+      url: "/api/finance/summary?month=2026-05"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      currency: "EUR",
+      expense: "38.00",
+      income: "1200.00",
+      net: "1162.00",
+      period: {
+        from: "2026-05-01T00:00:00.000Z",
+        to: "2026-06-01T00:00:00.000Z"
+      }
     });
 
     await app.close();

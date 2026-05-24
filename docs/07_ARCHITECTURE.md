@@ -21,7 +21,8 @@ Telegram Bot
 
 API Backend
   - webhook endpoint
-  - auth/user resolution
+  - Telegram webhook auth/user resolution
+  - Web App session auth
   - intake pipeline
   - entries API
   - finance summary API
@@ -256,7 +257,8 @@ Reminder worker
 
 ```text
 PATCH /api/entries/:id
-  -> dev auth by telegramId query parameter
+  -> production auth uses signed session cookie
+  -> dev auth can use telegramId query parameter only when explicitly allowed
   -> updates owned Entry fields: type, status, title, needsConfirmation
   -> writes Correction event with before/after snapshots
   -> returns 404 when entry does not belong to the Telegram user
@@ -301,27 +303,33 @@ Security/privacy hardening
   -> Telegram webhook applies a per-user in-memory rate limit before quota, AI, transcription, or persistence work
   -> Fastify logger defaults can redact Telegram webhook secret, auth/cookie headers, private message text/voice payloads, and known secret env names
   -> dev telegramId auth for entries API is disabled when allowDevAuth=false; default is disabled in NODE_ENV=production
+  -> Web App auth uses Telegram signed login payload and Secure HttpOnly SameSite=Lax session cookie
 ```
 
-Текущий public surface перед полноценным web auth:
+Текущий public surface:
 
 ```text
-/                      -> пока отдаёт Web App shell; должен стать публичным лендингом
-/app                   -> планируемый auth-only dashboard route
-/api/*                 -> в production dev telegramId auth выключен; следующий шаг — session auth
+/                      -> публичный landing
+/app                   -> auth-only dashboard route
+/api/auth/telegram     -> verifies Telegram Login Widget payload and issues session cookie
+/api/auth/me           -> returns current session user
+/api/auth/logout       -> clears session cookie
+/api/entries           -> production user comes from session cookie
+/api/finance/summary   -> production user comes from session cookie
 /webhooks/telegram     -> protected by Telegram secret token + beta allowlist
 Telegram bot username  -> публичен, но не-allowlisted users не доходят до AI/DB
 ```
 
-Планируемый web auth:
+Текущий web auth:
 
 ```text
 Landing /
-  -> marketing/public product explanation
+  -> public product explanation
   -> "Log in with Telegram"
 
 POST /api/auth/telegram
   -> verify Telegram signed auth payload on backend with bot token
+  -> reject stale auth_date older than 24 hours
   -> resolve/create User + AuthIdentity(provider=telegram)
   -> issue Secure HttpOnly SameSite=Lax session cookie
 

@@ -297,7 +297,7 @@ Acceptance criteria:
 - UI показывает записи по типам
 - Finance summary за месяц
 - Entry detail позволяет удалить/изменить статус/категорию
-- Telegram WebApp initData validation или временный dev auth с TODO production
+- production session auth через проверенный Telegram Login Widget payload; dev auth только за guard'ом
 ```
 
 Prompt:
