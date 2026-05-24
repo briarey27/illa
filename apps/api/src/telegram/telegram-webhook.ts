@@ -36,6 +36,7 @@ export type TelegramWebhookDependencies = {
 export type TelegramWebhookOptions = {
   dependencies: TelegramWebhookDependencies;
   secretToken: string | undefined;
+  allowedUserIds?: ReadonlySet<string>;
   awaitProcessing?: boolean;
 };
 
@@ -73,7 +74,8 @@ export async function registerTelegramWebhook(
       const processing = processMessage(
         request.body,
         message,
-        options.dependencies
+        options.dependencies,
+        options.allowedUserIds
       ).catch((error: unknown) => {
         request.log.error(
           {
@@ -98,7 +100,8 @@ export async function registerTelegramWebhook(
 async function processMessage(
   update: TelegramUpdate,
   message: TelegramMessage,
-  dependencies: TelegramWebhookDependencies
+  dependencies: TelegramWebhookDependencies,
+  allowedUserIds: ReadonlySet<string> | undefined
 ): Promise<void> {
   const idempotencyKey = buildTelegramIdempotencyKey(update, message);
 
@@ -118,6 +121,15 @@ async function processMessage(
   }
 
   const userTelegramId = getUserTelegramId(message);
+
+  if (allowedUserIds && !allowedUserIds.has(userTelegramId)) {
+    await dependencies.telegramClient.sendMessage({
+      chatId: message.chat.id,
+      text: "Nuqora beta пока доступна по приглашению."
+    });
+    await dependencies.idempotencyStore.mark(idempotencyKey);
+    return;
+  }
 
   if (dependencies.rateLimiter) {
     const rateLimit = await dependencies.rateLimiter.check({

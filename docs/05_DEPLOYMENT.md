@@ -42,6 +42,7 @@ OPENAI_CLASSIFIER_MODEL=gpt-5-nano
 OPENAI_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
+TELEGRAM_ALLOWED_USER_IDS=
 DEFAULT_TIMEZONE=Europe/Amsterdam
 DEFAULT_CURRENCY=EUR
 LOG_LEVEL=info
@@ -57,6 +58,7 @@ LOG_LEVEL=info
 [x] миграции применяются на deploy через `pnpm deploy:start`
 [x] /health отвечает 200 в API и используется как healthcheck
 [x] webhook secret проверяется
+[x] Telegram beta allowlist доступен через `TELEGRAM_ALLOWED_USER_IDS`
 [ ] Telegram webhook установлен на production URL
 [ ] reminder worker запущен
 [x] logs без raw private messages
@@ -95,8 +97,24 @@ DATABASE_URL=postgresql://nuqora:<same-password>@postgres:5432/nuqora?schema=pub
 OPENAI_API_KEY=<secret>
 TELEGRAM_BOT_TOKEN=<secret>
 TELEGRAM_WEBHOOK_SECRET=<long-random-secret>
+TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]
 APP_BASE_URL=https://<your-domain>
 PUBLIC_APP_URL=https://<your-domain>
+```
+
+В production пустой `TELEGRAM_ALLOWED_USER_IDS` закрывает Telegram intake для
+всех пользователей. Для первого beta-теста укажи свой numeric Telegram user id.
+Если ты уже писал боту до включения allowlist, его можно посмотреть в БД:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres \
+  psql -U nuqora -d nuqora -c 'select "telegramId", "createdAt" from users order by "createdAt" desc limit 10;'
+```
+
+После изменения `.env.production` перезапусти API и worker:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build api worker
 ```
 
 Запуск:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildApp } from "./app.js";
+import { buildApp, parseTelegramAllowedUserIds } from "./app.js";
 
 describe("GET /health", () => {
   it("returns service health", async () => {
@@ -18,5 +18,21 @@ describe("GET /health", () => {
     });
 
     await app.close();
+  });
+});
+
+describe("parseTelegramAllowedUserIds", () => {
+  it("parses comma and whitespace separated Telegram user ids", () => {
+    expect(
+      Array.from(parseTelegramAllowedUserIds("70001, 70002\n70003", false) ?? [])
+    ).toEqual(["70001", "70002", "70003"]);
+  });
+
+  it("allows all users in non-production when no allowlist is configured", () => {
+    expect(parseTelegramAllowedUserIds(undefined, false)).toBeUndefined();
+  });
+
+  it("denies all users in production when no allowlist is configured", () => {
+    expect(parseTelegramAllowedUserIds(undefined, true)).toEqual(new Set());
   });
 });

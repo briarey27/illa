@@ -297,9 +297,37 @@ Usage summary
 Security/privacy hardening
   -> /delete_me asks for explicit confirmation before deletion
   -> /delete_me confirm hard-deletes the Telegram user; database cascade removes RawMessage, Entry, ReminderDelivery, AiUsage, Correction, Category, Tag data
+  -> Telegram beta allowlist rejects non-invited Telegram user ids before rate limit, quota, AI, transcription, or persistence
   -> Telegram webhook applies a per-user in-memory rate limit before quota, AI, transcription, or persistence work
   -> Fastify logger defaults can redact Telegram webhook secret, auth/cookie headers, private message text/voice payloads, and known secret env names
   -> dev telegramId auth for entries API is disabled when allowDevAuth=false; default is disabled in NODE_ENV=production
+```
+
+Текущий public surface перед полноценным web auth:
+
+```text
+/                      -> пока отдаёт Web App shell; должен стать публичным лендингом
+/app                   -> планируемый auth-only dashboard route
+/api/*                 -> в production dev telegramId auth выключен; следующий шаг — session auth
+/webhooks/telegram     -> protected by Telegram secret token + beta allowlist
+Telegram bot username  -> публичен, но не-allowlisted users не доходят до AI/DB
+```
+
+Планируемый web auth:
+
+```text
+Landing /
+  -> marketing/public product explanation
+  -> "Log in with Telegram"
+
+POST /api/auth/telegram
+  -> verify Telegram signed auth payload on backend with bot token
+  -> resolve/create User + AuthIdentity(provider=telegram)
+  -> issue Secure HttpOnly SameSite=Lax session cookie
+
+/app
+  -> dashboard shell
+  -> calls /api/auth/me and authenticated /api/entries without telegramId query
 ```
 
 Текущий Task 11 implementation:

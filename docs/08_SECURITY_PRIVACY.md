@@ -107,6 +107,7 @@ NODE_ENV !== production
 ## Cost abuse protection
 
 ```text
+- beta Telegram allowlist before rate limit/quota/AI/DB
 - max voice duration per message
 - max file size
 - monthly voice minutes
@@ -128,6 +129,7 @@ production secrets только в provider dashboard
 ```text
 [x] /delete_me работает
 [x] webhook secret validation включён
+[x] Telegram beta allowlist включается через TELEGRAM_ALLOWED_USER_IDS
 [ ] raw audio не сохраняется
 [x] logs redacted
 [x] rate limits есть

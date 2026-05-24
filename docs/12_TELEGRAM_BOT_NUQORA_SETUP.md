@@ -163,12 +163,22 @@ cp .env.example .env
 OPENAI_API_KEY=
 TELEGRAM_BOT_TOKEN=<token-from-botfather>
 TELEGRAM_WEBHOOK_SECRET=<random-hex-secret>
+TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]
 DATABASE_URL=postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public
 APP_BASE_URL=http://localhost:3000
 PUBLIC_APP_URL=https://<public-tunnel-or-domain>
 DEFAULT_TIMEZONE=Europe/Amsterdam
 DEFAULT_CURRENCY=EUR
 ```
+
+`TELEGRAM_ALLOWED_USER_IDS` — beta safety gate. В production пустое значение
+закрывает intake для всех Telegram users. Не-allowlisted users получают ответ:
+
+```text
+Nuqora beta пока доступна по приглашению.
+```
+
+Их сообщения не доходят до rate limit, quota, AI, transcription или DB persistence.
 
 Для production заполни те же переменные в dashboard deploy provider. Не используй реальные значения в репозитории.
 
@@ -317,6 +327,7 @@ max voice file size: 20 MB
 ```text
 [ ] TELEGRAM_BOT_TOKEN задан в production secrets
 [ ] TELEGRAM_WEBHOOK_SECRET задан в production secrets
+[ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
 [ ] PUBLIC_APP_URL начинается с https://
 [ ] GET /health отвечает 200
 [ ] POST /webhooks/telegram доступен из интернета

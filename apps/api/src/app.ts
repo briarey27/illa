@@ -45,6 +45,7 @@ export type BuildAppOptions = FastifyServerOptions & {
     writeRepository?: EntriesWriteRepository;
   };
   telegram?: {
+    allowedUserIds?: ReadonlySet<string>;
     awaitProcessing?: boolean;
     dependencies?: TelegramWebhookDependencies;
     secretToken?: string;
@@ -149,6 +150,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   }));
 
   void registerTelegramWebhook(app, {
+    allowedUserIds:
+      telegram?.allowedUserIds ??
+      parseTelegramAllowedUserIds(process.env.TELEGRAM_ALLOWED_USER_IDS),
     awaitProcessing: telegram?.awaitProcessing,
     dependencies: telegram?.dependencies ?? createDefaultTelegramDependencies(),
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
@@ -161,6 +165,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   return app;
+}
+
+export function parseTelegramAllowedUserIds(
+  value: string | undefined,
+  requireAllowlist = process.env.NODE_ENV === "production"
+): ReadonlySet<string> | undefined {
+  const ids =
+    value
+      ?.split(/[,\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean) ?? [];
+
+  if (ids.length === 0) {
+    return requireAllowlist ? new Set() : undefined;
+  }
+
+  return new Set(ids);
 }
 
 function createDefaultEntriesReadRepository(): EntriesReadRepository {

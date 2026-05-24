@@ -429,6 +429,95 @@ describe("POST /webhooks/telegram", () => {
     await app.close();
   });
 
+  it("stops non-allowlisted Telegram users before rate limit, quota, AI, or persistence", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        allowedUserIds: new Set(["70002"]),
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          rateLimiter: dependencies.rateLimiter,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.rateChecks).toHaveLength(0);
+    expect(dependencies.usageReservations).toHaveLength(0);
+    expect(dependencies.classifier.classify).not.toHaveBeenCalled();
+    expect(dependencies.persistedInputs).toHaveLength(0);
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Nuqora beta пока доступна по приглашению."
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("continues processing allowlisted Telegram users", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        allowedUserIds: new Set(["70001"]),
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          rateLimiter: dependencies.rateLimiter,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.rateChecks).toEqual([
+      {
+        key: "telegram-user:70001"
+      }
+    ]);
+    expect(dependencies.classifier.classify).toHaveBeenCalledOnce();
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.sentMessages.at(-1)).toEqual({
+      chatId: 90001,
+      text: "Сохранил записей: 2."
+    });
+
+    await app.close();
+  });
+
   it("rejects text updates when monthly message quota is exceeded before classification", async () => {
     const dependencies = createTestDependencies();
     dependencies.usageTracker.reserve = vi.fn(async () => ({

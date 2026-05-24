@@ -11,6 +11,12 @@ curl http://localhost:3000/health
 
 ## Telegram text cases
 
+Перед позитивными production cases проверь, что твой Telegram user id есть в:
+
+```text
+TELEGRAM_ALLOWED_USER_IDS
+```
+
 Отправить боту:
 
 ```text
@@ -97,6 +103,7 @@ check DB has no user rows
 ## Quota cases
 
 ```text
+- user отсутствует в TELEGRAM_ALLOWED_USER_IDS -> получает invite-only ответ, AI/DB не вызываются
 - exceed free messages limit
 - exceed free voice minutes limit
 - long voice note rejected
@@ -106,6 +113,7 @@ check DB has no user rows
 
 ```text
 [ ] .env.production создан из .env.production.example
+[ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
 [ ] docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build отработал
 [ ] healthcheck 200
 [ ] migrations applied

@@ -86,5 +86,6 @@ describe("deploy configuration", () => {
     expect(envExample).toContain("OPENAI_API_KEY=");
     expect(envExample).toContain("TELEGRAM_BOT_TOKEN=");
     expect(envExample).toContain("TELEGRAM_WEBHOOK_SECRET=");
+    expect(envExample).toContain("TELEGRAM_ALLOWED_USER_IDS=");
   });
 });
