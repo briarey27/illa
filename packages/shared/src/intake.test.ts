@@ -57,7 +57,7 @@ describe("intake contract", () => {
 
     expect(buildIntakeStructuredOutputTextFormat(schema)).toMatchObject({
       type: "json_schema",
-      name: "illa_intake_output",
+      name: "nuqora_intake_output",
       strict: true,
       schema
     });

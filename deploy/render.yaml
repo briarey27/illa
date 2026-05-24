@@ -1,9 +1,9 @@
-# Render Blueprint example for Illa MVP.
+# Render Blueprint example for Nuqora MVP.
 # Adjust repo, service names and commands to the actual project layout.
 
 services:
   - type: web
-    name: illa-api
+    name: nuqora-api
     runtime: node
     plan: starter
     buildCommand: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
@@ -16,12 +16,12 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: illa-postgres
+          name: nuqora-postgres
           property: connectionString
       - key: REDIS_URL
         fromService:
           type: redis
-          name: illa-redis
+          name: nuqora-redis
           property: connectionString
       - key: OPENAI_API_KEY
         sync: false
@@ -39,7 +39,7 @@ services:
         value: EUR
 
   - type: worker
-    name: illa-worker
+    name: nuqora-worker
     runtime: node
     plan: starter
     buildCommand: pnpm install --frozen-lockfile && pnpm prisma:generate && pnpm build
@@ -51,12 +51,12 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: illa-postgres
+          name: nuqora-postgres
           property: connectionString
       - key: REDIS_URL
         fromService:
           type: redis
-          name: illa-redis
+          name: nuqora-redis
           property: connectionString
       - key: OPENAI_API_KEY
         sync: false
@@ -70,10 +70,10 @@ services:
         sync: false
 
   - type: redis
-    name: illa-redis
+    name: nuqora-redis
     plan: starter
 
 # databases are defined separately in Render Blueprints for some account types.
 databases:
-  - name: illa-postgres
+  - name: nuqora-postgres
     plan: starter

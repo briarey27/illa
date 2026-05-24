@@ -8,7 +8,7 @@ import {
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult,
   type IntakeDatabaseClient
-} from "@illa/database";
+} from "@nuqora/database";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 
 import {
@@ -144,7 +144,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   app.get("/health", async () => ({
-    service: "illa-api",
+    service: "nuqora-api",
     status: "ok"
   }));
 

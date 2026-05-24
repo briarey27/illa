@@ -13,7 +13,7 @@ describe("GET /health", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      service: "illa-api",
+      service: "nuqora-api",
       status: "ok"
     });
 

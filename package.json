@@ -1,25 +1,25 @@
 {
-  "name": "illa",
+  "name": "nuqora",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "dev": "pnpm --filter @illa/api dev",
-    "api:dev": "pnpm --filter @illa/api dev",
-    "web:dev": "pnpm --filter @illa/web dev",
+    "dev": "pnpm --filter @nuqora/api dev",
+    "api:dev": "pnpm --filter @nuqora/api dev",
+    "web:dev": "pnpm --filter @nuqora/web dev",
     "build": "pnpm -r --if-present build",
-    "start": "pnpm --filter @illa/api start",
+    "start": "pnpm --filter @nuqora/api start",
     "deploy:start": "pnpm prisma:migrate:deploy && pnpm start",
-    "worker:dev": "pnpm --filter @illa/api worker:dev",
-    "worker:start": "pnpm --filter @illa/api worker:start",
-    "usage:summary": "pnpm --filter @illa/api exec tsx src/usage-summary.ts",
-    "telegram:set-webhook": "pnpm --filter @illa/api exec tsx src/telegram/set-webhook.ts",
-    "prisma:generate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma generate",
-    "prisma:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate dev",
-    "prisma:migrate:deploy": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma migrate deploy",
-    "prisma:studio": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma studio",
-    "prisma:validate": "DATABASE_URL=${DATABASE_URL:-postgresql://illa:illa@localhost:5432/illa_dev?schema=public} prisma validate",
+    "worker:dev": "pnpm --filter @nuqora/api worker:dev",
+    "worker:start": "pnpm --filter @nuqora/api worker:start",
+    "usage:summary": "pnpm --filter @nuqora/api exec tsx src/usage-summary.ts",
+    "telegram:set-webhook": "pnpm --filter @nuqora/api exec tsx src/telegram/set-webhook.ts",
+    "prisma:generate": "DATABASE_URL=${DATABASE_URL:-postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public} prisma generate",
+    "prisma:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public} prisma migrate dev",
+    "prisma:migrate:deploy": "DATABASE_URL=${DATABASE_URL:-postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public} prisma migrate deploy",
+    "prisma:studio": "DATABASE_URL=${DATABASE_URL:-postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public} prisma studio",
+    "prisma:validate": "DATABASE_URL=${DATABASE_URL:-postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public} prisma validate",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "lint": "eslint ."
@@ -31,13 +31,13 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
-    "prisma": "6.19.3",
     "tsx": "^4.22.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.3",
     "vitest": "^4.1.6"
   },
   "dependencies": {
-    "@prisma/client": "6.19.3"
+    "@prisma/client": "6.19.3",
+    "prisma": "6.19.3"
   }
 }

@@ -1,8 +1,8 @@
 import {
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult
-} from "@illa/database";
-import { type IntakeOutput } from "@illa/shared";
+} from "@nuqora/database";
+import { type IntakeOutput } from "@nuqora/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../app.js";
@@ -683,7 +683,7 @@ describe("POST /webhooks/telegram", () => {
     expect(dependencies.sentMessages).toEqual([
       {
         chatId: 90001,
-        text: "Это удалит все ваши данные Illa. Для подтверждения отправьте /delete_me confirm."
+        text: "Это удалит все ваши данные Nuqora. Для подтверждения отправьте /delete_me confirm."
       }
     ]);
 

@@ -5,7 +5,7 @@ import {
   type EntryType,
   entryStatuses,
   entryTypes
-} from "@illa/database";
+} from "@nuqora/database";
 
 export type EntryListItem = {
   id: string;

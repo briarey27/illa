@@ -1,4 +1,4 @@
-import { type ReminderDeliveryRecord } from "@illa/database";
+import { type ReminderDeliveryRecord } from "@nuqora/database";
 
 import { type TelegramClient } from "../telegram/types.js";
 

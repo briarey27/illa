@@ -1,8 +1,8 @@
 import {
   type CreateRawMessageWithEntriesInput,
   type EntryCreateInput
-} from "@illa/database";
-import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE, type IntakeOutput } from "@illa/shared";
+} from "@nuqora/database";
+import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE, type IntakeOutput } from "@nuqora/shared";
 
 import { type TelegramMessage, type TelegramUpdate } from "./types.js";
 

@@ -1,29 +1,29 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: illa-postgres
+    container_name: nuqora-postgres
     environment:
-      POSTGRES_USER: illa
-      POSTGRES_PASSWORD: illa
-      POSTGRES_DB: illa_dev
+      POSTGRES_USER: nuqora
+      POSTGRES_PASSWORD: nuqora
+      POSTGRES_DB: nuqora_dev
     ports:
       - "5432:5432"
     volumes:
-      - illa_pg:/var/lib/postgresql/data
+      - nuqora_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U illa -d illa_dev"]
+      test: ["CMD-SHELL", "pg_isready -U nuqora -d nuqora_dev"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: illa-redis
+    container_name: nuqora-redis
     ports:
       - "6379:6379"
     volumes:
-      - illa_redis:/data
+      - nuqora_redis:/data
 
 volumes:
-  illa_pg:
-  illa_redis:
+  nuqora_pg:
+  nuqora_redis:

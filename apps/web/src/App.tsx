@@ -133,7 +133,7 @@ export function App() {
     <main className="app-shell">
       <header className="app-header">
         <div>
-          <p className="eyebrow">Illa</p>
+          <p className="eyebrow">Nuqora</p>
           <h1>Inbox, structured</h1>
         </div>
         <div className="sync-pill">dev user {telegramId}</div>

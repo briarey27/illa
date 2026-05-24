@@ -100,7 +100,7 @@ pnpm lint
 Prompt:
 
 ```text
-Выполни Task 01. Создай минимальный TypeScript scaffold для Illa MVP. Используй Fastify для API и React/Next/Vite для web, если repo пустой. Не добавляй лишних фич. Перед выбором актуальных API проверь Context7. После изменений запусти typecheck/test/lint или объясни, почему команда пока недоступна.
+Выполни Task 01. Создай минимальный TypeScript scaffold для Nuqora MVP. Используй Fastify для API и React/Next/Vite для web, если repo пустой. Не добавляй лишних фич. Перед выбором актуальных API проверь Context7. После изменений запусти typecheck/test/lint или объясни, почему команда пока недоступна.
 ```
 
 ---
@@ -193,7 +193,7 @@ Acceptance criteria:
 Prompt:
 
 ```text
-Выполни Task 03. Создай строгий контракт AI structured output для Illa. Используй Context7 для актуального OpenAI structured output подхода и Zod/JSON Schema. Добавь fixtures: текст с расходом+напоминанием+watchlist, только заметка, неоднозначная запись. Не делай реальный OpenAI call в unit tests.
+Выполни Task 03. Создай строгий контракт AI structured output для Nuqora. Используй Context7 для актуального OpenAI structured output подхода и Zod/JSON Schema. Добавь fixtures: текст с расходом+напоминанием+watchlist, только заметка, неоднозначная запись. Не делай реальный OpenAI call в unit tests.
 ```
 
 ---

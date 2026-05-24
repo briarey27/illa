@@ -182,8 +182,8 @@ pnpm prisma:migrate:deploy
 Корневой `Dockerfile` собирает production image:
 
 ```bash
-docker build -t illa-api .
-docker run --rm -p 3000:3000 --env-file .env illa-api
+docker build -t nuqora-api .
+docker run --rm -p 3000:3000 --env-file .env nuqora-api
 ```
 
 Контейнер:
@@ -192,6 +192,7 @@ docker run --rm -p 3000:3000 --env-file .env illa-api
 - устанавливает зависимости через pnpm lockfile
 - генерирует Prisma Client
 - выполняет production build
+- сохраняет workspace package links для monorepo runtime
 - запускается не от root пользователя
 - перед стартом API применяет pnpm prisma:migrate:deploy
 - проверяет /health через Docker HEALTHCHECK

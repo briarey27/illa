@@ -3,8 +3,8 @@ import {
   type EntryType,
   type CreateRawMessageWithEntriesInput,
   type CreateRawMessageWithEntriesResult
-} from "@illa/database";
-import { type IntakeOutput } from "@illa/shared";
+} from "@nuqora/database";
+import { type IntakeOutput } from "@nuqora/shared";
 
 export type TelegramChat = {
   id: number | string;

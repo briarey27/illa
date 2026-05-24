@@ -1,7 +1,7 @@
 import {
   getPrismaClient,
   PrismaReminderRepository
-} from "@illa/database";
+} from "@nuqora/database";
 
 import { TelegramBotClient } from "./telegram/telegram-client.js";
 import { startReminderWorker } from "./worker/reminder-worker.js";

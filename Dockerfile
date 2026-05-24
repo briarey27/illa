@@ -15,7 +15,6 @@ ENV CI=true
 COPY . .
 RUN pnpm prisma:generate
 RUN pnpm build
-RUN pnpm prune --prod
 
 FROM node:24-alpine AS runner
 WORKDIR /app

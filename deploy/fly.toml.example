@@ -1,4 +1,4 @@
-app = "illa-api"
+app = "nuqora-api"
 primary_region = "ams"
 
 [build]

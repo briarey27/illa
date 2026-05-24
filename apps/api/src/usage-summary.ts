@@ -1,4 +1,4 @@
-import { PrismaUsageQuotaRepository, getPrismaClient } from "@illa/database";
+import { PrismaUsageQuotaRepository, getPrismaClient } from "@nuqora/database";
 
 const telegramId = process.argv[2] ?? process.env.TELEGRAM_ID;
 

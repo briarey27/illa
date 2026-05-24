@@ -23,7 +23,7 @@ cp .env.example .env
 OPENAI_API_KEY=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
-DATABASE_URL=postgresql://illa:illa@localhost:5432/illa_dev?schema=public
+DATABASE_URL=postgresql://nuqora:nuqora@localhost:5432/nuqora_dev?schema=public
 APP_BASE_URL=http://localhost:3000
 PUBLIC_APP_URL=https://<your-tunnel-or-domain>
 DEFAULT_TIMEZONE=Europe/Amsterdam
@@ -204,13 +204,13 @@ lsof -nP -iTCP:5173 -sTCP:LISTEN
 Если на `localhost:5173` отвечает другой проект, останови его и запусти web с явной привязкой и strict port:
 
 ```bash
-pnpm --filter @illa/web exec vite --host 127.0.0.1 --port 5173 --strictPort
+pnpm --filter @nuqora/web exec vite --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 Для проверки:
 
 ```bash
-curl -sS http://localhost:5173/ | rg "<title>Illa</title>|/src/main.tsx"
+curl -sS http://localhost:5173/ | rg "<title>Nuqora</title>|/src/main.tsx"
 ```
 
 ### Sandbox блокирует install или dev server

@@ -9,7 +9,7 @@
 
 Цель:
 
-Создать минимальный TypeScript scaffold для Illa MVP.
+Создать минимальный TypeScript scaffold для Nuqora MVP.
 
 Ограничения:
 

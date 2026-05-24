@@ -1,7 +1,7 @@
 import {
   createFallbackIntakeOutput,
   type IntakeOutput
-} from "@illa/shared";
+} from "@nuqora/shared";
 
 import {
   type IntakeClassifier,

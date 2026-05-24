@@ -106,7 +106,7 @@ export type IntakeFallbackOptions = {
 
 export type StructuredOutputTextFormat = {
   type: "json_schema";
-  name: "illa_intake_output";
+  name: "nuqora_intake_output";
   strict: true;
   schema: unknown;
 };
@@ -116,7 +116,7 @@ export function buildIntakeStructuredOutputTextFormat(
 ): StructuredOutputTextFormat {
   return {
     type: "json_schema",
-    name: "illa_intake_output",
+    name: "nuqora_intake_output",
     strict: true,
     schema
   };

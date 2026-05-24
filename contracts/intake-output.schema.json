@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://illa.local/contracts/intake-output.schema.json",
-  "title": "Illa Intake Output",
+  "$id": "https://nuqora.local/contracts/intake-output.schema.json",
+  "title": "Nuqora Intake Output",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -138,7 +138,7 @@ async function processMessage(
   if (message.text && isDeleteMeCommand(message.text)) {
     await dependencies.telegramClient.sendMessage({
       chatId: message.chat.id,
-      text: "Это удалит все ваши данные Illa. Для подтверждения отправьте /delete_me confirm."
+      text: "Это удалит все ваши данные Nuqora. Для подтверждения отправьте /delete_me confirm."
     });
     await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
@@ -206,7 +206,7 @@ async function processMessage(
       estimatedCostUsd: null,
       model: "rule-based",
       operation: "correction",
-      provider: "illa",
+      provider: "nuqora",
       userTelegramId
     });
 

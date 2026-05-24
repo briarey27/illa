@@ -13,12 +13,14 @@ describe("deploy configuration", () => {
     expect(dockerfile).toContain("pnpm prisma:migrate:deploy");
     expect(dockerfile).toContain("pnpm start");
     expect(dockerfile).toContain("USER node");
+    expect(dockerfile).not.toContain("pnpm prune --prod");
   });
 
   it("exposes root scripts required by deployment providers", () => {
     const packageJson = JSON.parse(
       readFileSync(resolve(repoRoot, "package.json"), "utf8")
     ) as {
+      dependencies: Record<string, string>;
       scripts: Record<string, string>;
     };
 
@@ -26,7 +28,19 @@ describe("deploy configuration", () => {
       "pnpm prisma:migrate:deploy && pnpm start"
     );
     expect(packageJson.scripts["telegram:set-webhook"]).toBe(
-      "pnpm --filter @illa/api exec tsx src/telegram/set-webhook.ts"
+      "pnpm --filter @nuqora/api exec tsx src/telegram/set-webhook.ts"
     );
+  });
+
+  it("keeps Prisma CLI available in the runtime image", () => {
+    const packageJson = JSON.parse(
+      readFileSync(resolve(repoRoot, "package.json"), "utf8")
+    ) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+
+    expect(packageJson.dependencies.prisma).toBeDefined();
+    expect(packageJson.devDependencies.prisma).toBeUndefined();
   });
 });

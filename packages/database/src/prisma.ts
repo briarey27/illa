@@ -5,7 +5,7 @@ import { type ReminderDatabaseClient } from "./reminder-repository.js";
 import { type UsageQuotaDatabaseClient } from "./usage-quota-repository.js";
 import { type UserDeletionDatabaseClient } from "./user-deletion-repository.js";
 
-export type IllaDatabaseClient = EntriesCorrectionDatabaseClient &
+export type NuqoraDatabaseClient = EntriesCorrectionDatabaseClient &
   EntriesReadDatabaseClient &
   IntakeDatabaseClient &
   ReminderDatabaseClient &
@@ -13,21 +13,21 @@ export type IllaDatabaseClient = EntriesCorrectionDatabaseClient &
   UserDeletionDatabaseClient;
 
 const globalForPrisma = globalThis as typeof globalThis & {
-  illaPrisma?: IllaDatabaseClient;
+  nuqoraPrisma?: NuqoraDatabaseClient;
 };
 
 type PrismaClientModule = {
-  PrismaClient: new () => IllaDatabaseClient;
+  PrismaClient: new () => NuqoraDatabaseClient;
 };
 
-export async function getPrismaClient(): Promise<IllaDatabaseClient> {
-  if (!globalForPrisma.illaPrisma) {
+export async function getPrismaClient(): Promise<NuqoraDatabaseClient> {
+  if (!globalForPrisma.nuqoraPrisma) {
     const prismaModule = (await import(
       "@prisma/client"
     )) as unknown as PrismaClientModule;
 
-    globalForPrisma.illaPrisma = new prismaModule.PrismaClient();
+    globalForPrisma.nuqoraPrisma = new prismaModule.PrismaClient();
   }
 
-  return globalForPrisma.illaPrisma;
+  return globalForPrisma.nuqoraPrisma;
 }

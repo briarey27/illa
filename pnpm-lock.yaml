@@ -11,6 +11,9 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@6.0.3))(typescript@6.0.3)
+      prisma:
+        specifier: 6.19.3
+        version: 6.19.3(typescript@6.0.3)
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -30,9 +33,6 @@ importers:
       globals:
         specifier: ^17.6.0
         version: 17.6.0
-      prisma:
-        specifier: 6.19.3
-        version: 6.19.3(typescript@6.0.3)
       tsx:
         specifier: ^4.22.1
         version: 4.22.1
@@ -48,10 +48,10 @@ importers:
 
   apps/api:
     dependencies:
-      '@illa/database':
+      '@nuqora/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@illa/shared':
+      '@nuqora/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       fastify:

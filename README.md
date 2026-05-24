@@ -1,6 +1,6 @@
-# Illa MVP — Codex/WebStorm Development Pack
+# Nuqora MVP — Codex/WebStorm Development Pack
 
-Этот набор файлов можно скопировать в корень репозитория проекта **Illa**.
+Этот набор файлов можно скопировать в корень репозитория проекта **Nuqora**.
 
 Цель: дать Codex понятную пошаговую документацию для разработки MVP:
 
