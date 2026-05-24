@@ -133,5 +133,6 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -n 100
 2. Проверить, что /api/entries без cookie возвращает 401.
 3. Оставить TELEGRAM_ALLOWED_USER_IDS включённым на beta-период.
 4. Добавить privacy/legal текст на публичный landing.
-5. После этого подключать реальный OpenAI classifier/transcriber.
+5. Подключить OpenAI voice transcription.
+6. Снять product feedback по качеству classifier categories/status/dates.
 ```

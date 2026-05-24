@@ -28,9 +28,9 @@ import {
   type EntryListItem
 } from "./entries/entries-routes.js";
 import { RuleBasedTelegramCorrectionService } from "./telegram/correction-service.js";
-import { FallbackIntakeClassifier } from "./telegram/classifier.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
 import { InMemoryRateLimiter } from "./telegram/rate-limiter.js";
+import { createConfiguredIntakeClassifier } from "./telegram/openai-classifier.js";
 import { createRedactedLoggerOptions } from "./security.js";
 import {
   registerTelegramWebhook,
@@ -239,7 +239,7 @@ function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
   const entriesWriteRepository = createDefaultEntriesWriteRepository();
 
   return {
-    classifier: new FallbackIntakeClassifier(),
+    classifier: createConfiguredIntakeClassifier(),
     correctionService: new RuleBasedTelegramCorrectionService(
       entriesReadRepository,
       entriesWriteRepository

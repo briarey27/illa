@@ -15,6 +15,7 @@
   "dependencies": {
     "@nuqora/database": "workspace:*",
     "@nuqora/shared": "workspace:*",
-    "fastify": "^5.8.5"
+    "fastify": "^5.8.5",
+    "openai": "^6.1.0"
   }
 }

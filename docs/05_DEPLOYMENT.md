@@ -51,11 +51,17 @@ LOG_LEVEL=info
 
 Секреты задаются только в dashboard провайдера, не в git.
 
+Если `OPENAI_API_KEY` задан, Telegram text intake использует OpenAI Responses API
+со strict structured output schema из `contracts/intake-output.schema.json`.
+Если ключ не задан или model output не проходит валидацию, backend сохраняет
+manual-review fallback item вместо падения webhook.
+
 ## Deploy checklist
 
 ```text
 [ ] production env vars заданы
 [ ] SESSION_SECRET задан длинным случайным значением
+[ ] OPENAI_API_KEY задан, если нужен реальный classifier flow
 [ ] DATABASE_URL ведёт в managed Postgres
 [x] миграции применяются на deploy через `pnpm deploy:start`
 [x] /health отвечает 200 в API и используется как healthcheck
@@ -99,6 +105,7 @@ SESSION_SECRET=<long-random-session-secret>
 POSTGRES_PASSWORD=<long-random-password>
 DATABASE_URL=postgresql://nuqora:<same-password>@postgres:5432/nuqora?schema=public
 OPENAI_API_KEY=<secret>
+OPENAI_CLASSIFIER_MODEL=gpt-5-nano
 TELEGRAM_BOT_TOKEN=<secret>
 TELEGRAM_WEBHOOK_SECRET=<long-random-secret>
 TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]

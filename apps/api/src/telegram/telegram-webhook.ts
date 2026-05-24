@@ -244,7 +244,7 @@ async function processMessage(
   await dependencies.usageTracker.logAiUsage({
     audioSeconds: null,
     estimatedCostUsd: null,
-    model: "unknown",
+    model: getClassifierModel(dependencies.classifier),
     operation: "classify",
     provider: "openai",
     userTelegramId
@@ -413,6 +413,12 @@ function createQuotaExceededMessage(reason: UsageQuotaExceededReason): string {
   return reason === "messages"
     ? "Лимит сообщений на месяц исчерпан."
     : "Лимит голосовых сообщений на месяц исчерпан.";
+}
+
+function getClassifierModel(classifier: IntakeClassifier): string {
+  const model = (classifier as { model?: unknown }).model;
+
+  return typeof model === "string" && model.length > 0 ? model : "unknown";
 }
 
 function isDeleteMeCommand(text: string): boolean {

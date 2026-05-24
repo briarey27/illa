@@ -28,6 +28,7 @@ TELEGRAM_ALLOWED_USER_IDS
 ```text
 expense entry, amount 18, currency EUR, category food/lunch
 confirmation message
+type не должен быть unknown при доступном OPENAI_API_KEY
 ```
 
 Отправить:
@@ -115,6 +116,7 @@ check DB has no user rows
 ```text
 [ ] .env.production создан из .env.production.example
 [ ] SESSION_SECRET задан и не совпадает с example value
+[ ] OPENAI_API_KEY задан и OPENAI_CLASSIFIER_MODEL=gpt-5-nano
 [ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
 [ ] BotFather /setdomain указывает на production domain
 [ ] docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build отработал

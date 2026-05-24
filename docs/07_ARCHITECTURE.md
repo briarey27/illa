@@ -222,7 +222,8 @@ MVP ограничения текущего шага:
 ```text
 - processing is fire-and-forget by default, tests can await it explicitly
 - idempotency store is in-memory; database unique constraints still protect RawMessage duplicates
-- classifier implementation is a fallback stub until real OpenAI structured output integration
+- classifier uses OpenAI Responses API strict structured output when OPENAI_API_KEY is configured
+- classifier falls back to a manual-review unknown item when OpenAI is not configured or returns invalid output
 - Prisma Client is loaded lazily and must be generated before DB-backed webhook processing
 ```
 
@@ -286,7 +287,8 @@ Usage quotas
 AI usage logging
   -> writes AiUsage rows for classify, transcribe, and rule-based correction operations
   -> records provider/model/operation plus optional token/audio/cost fields
-  -> current classifier/transcriber adapters do not yet expose exact OpenAI token/cost metadata, so webhook logs null estimated cost and unknown model where needed
+  -> OpenAI classifier logs the configured classifier model
+  -> current classifier/transcriber adapters do not yet expose exact OpenAI token/cost metadata, so webhook logs null estimated cost and null token counts
 
 Usage summary
   -> dev CLI: pnpm usage:summary <telegramId>

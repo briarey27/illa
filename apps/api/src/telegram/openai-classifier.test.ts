@@ -1,0 +1,163 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  OpenAIIntakeClassifier,
+  createConfiguredIntakeClassifier,
+  createOpenAIStructuredOutputTextFormat
+} from "./openai-classifier.js";
+
+const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
+const contractPath = `${repoRoot}/contracts/intake-output.schema.json`;
+const promptPath = `${repoRoot}/prompts/intake-classifier.system.md`;
+
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
+}
+
+const expenseOutput = {
+  schema_version: "1.0",
+  language: "ru",
+  items: [
+    {
+      client_item_id: "item-1",
+      type: "expense",
+      title: "кофе",
+      description: null,
+      amount: "12",
+      currency: "EUR",
+      category: "coffee",
+      tags: [],
+      occurred_at: null,
+      due_at: null,
+      timezone: "Europe/Amsterdam",
+      status: "done",
+      source_span: "Потратил 12 евро на кофе",
+      confidence: 0.94,
+      needs_confirmation: false,
+      metadata: {}
+    }
+  ],
+  clarifying_question: null
+};
+
+describe("OpenAIIntakeClassifier", () => {
+  it("calls Responses API with the Nuqora strict schema and parses output_text", async () => {
+    const create = vi.fn(async () => ({
+      output_text: JSON.stringify(expenseOutput)
+    }));
+    const classifier = new OpenAIIntakeClassifier({
+      client: {
+        responses: {
+          create
+        }
+      },
+      model: "gpt-5-nano",
+      schema: readJson<unknown>(contractPath),
+      systemPrompt: readFileSync(promptPath, "utf8"),
+      now: () => new Date("2026-05-24T12:00:00.000Z")
+    });
+
+    const output = await classifier.classify({
+      defaultCurrency: "EUR",
+      language: "ru",
+      text: "Потратил 12 евро на кофе",
+      timezone: "Europe/Amsterdam",
+      userTelegramId: "70001"
+    });
+
+    expect(output.items[0]).toMatchObject({
+      amount: "12",
+      currency: "EUR",
+      needs_confirmation: false,
+      title: "кофе",
+      type: "expense"
+    });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.stringContaining("Потратил 12 евро на кофе"),
+        instructions: expect.stringContaining("Nuqora intake classifier"),
+        model: "gpt-5-nano",
+        store: false,
+        text: {
+          format: expect.objectContaining({
+            name: "nuqora_intake_output",
+            strict: true,
+            type: "json_schema"
+          })
+        }
+      })
+    );
+    const request = create.mock.calls.at(0)?.at(0);
+
+    expect(JSON.stringify(request)).not.toContain("70001");
+  });
+
+  it("returns the existing manual-review fallback when model output is invalid", async () => {
+    const classifier = new OpenAIIntakeClassifier({
+      client: {
+        responses: {
+          create: vi.fn(async () => ({
+            output_text: "{\"items\":[]}"
+          }))
+        }
+      },
+      model: "gpt-5-nano",
+      schema: readJson<unknown>(contractPath),
+      systemPrompt: readFileSync(promptPath, "utf8")
+    });
+
+    const output = await classifier.classify({
+      defaultCurrency: "EUR",
+      language: "ru",
+      text: "что-то непонятное",
+      timezone: "Europe/Amsterdam",
+      userTelegramId: "70001"
+    });
+
+    expect(output.items).toEqual([
+      expect.objectContaining({
+        needs_confirmation: true,
+        title: "Needs manual review",
+        type: "unknown"
+      })
+    ]);
+  });
+
+  it("normalizes nullable JSON Schema types for OpenAI strict structured outputs", () => {
+    const format = createOpenAIStructuredOutputTextFormat(
+      readJson<unknown>(contractPath)
+    );
+    const schemaText = JSON.stringify(format.schema);
+
+    expect(format.strict).toBe(true);
+    expect(schemaText).not.toContain("\"type\":[");
+    expect(schemaText).not.toContain("\"format\"");
+    expect(schemaText).not.toContain("\"minimum\"");
+    expect(schemaText).not.toContain("\"minItems\"");
+    expect(schemaText).toContain("\"anyOf\"");
+  });
+});
+
+describe("createConfiguredIntakeClassifier", () => {
+  it("uses fallback when OpenAI API key is not configured", () => {
+    const classifier = createConfiguredIntakeClassifier({
+      env: {}
+    });
+
+    expect(classifier.constructor.name).toBe("FallbackIntakeClassifier");
+  });
+
+  it("uses OpenAI when an API key is configured", () => {
+    const classifier = createConfiguredIntakeClassifier({
+      env: {
+        OPENAI_API_KEY: "test-key",
+        OPENAI_CLASSIFIER_MODEL: "gpt-5-nano"
+      }
+    });
+
+    expect(classifier.constructor.name).toBe("OpenAIIntakeClassifier");
+  });
+});
