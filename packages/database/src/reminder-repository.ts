@@ -18,6 +18,12 @@ type ReminderDeliveryFindManyArgs = {
         title: true;
       };
     };
+    recipientUser: {
+      select: {
+        id: true;
+        telegramId: true;
+      };
+    };
     user: {
       select: {
         id: true;
@@ -61,6 +67,12 @@ export class PrismaReminderRepository {
           select: {
             id: true,
             title: true
+          }
+        },
+        recipientUser: {
+          select: {
+            id: true,
+            telegramId: true
           }
         },
         user: {

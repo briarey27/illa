@@ -47,15 +47,18 @@ export async function runReminderTick(
   };
 
   for (const delivery of dueDeliveries) {
-    if (!delivery.user.telegramId) {
-      await input.repository.markFailed(delivery.id, "User has no Telegram id");
+    if (!delivery.recipientUser.telegramId) {
+      await input.repository.markFailed(
+        delivery.id,
+        "Reminder recipient has no Telegram id"
+      );
       result.skipped += 1;
       continue;
     }
 
     try {
       const sendResult = await input.telegramClient.sendMessage({
-        chatId: delivery.user.telegramId,
+        chatId: delivery.recipientUser.telegramId,
         text: `Напоминание: ${delivery.entry.title}`
       });
 

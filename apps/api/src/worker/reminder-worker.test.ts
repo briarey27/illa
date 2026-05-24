@@ -44,6 +44,11 @@ describe("runReminderTick", () => {
         },
         entryId: "entry_1",
         id: "delivery_1",
+        recipientUser: {
+          id: "user_1",
+          telegramId: "70001"
+        },
+        recipientUserId: "user_1",
         status: "pending",
         user: {
           id: "user_1",
@@ -91,6 +96,57 @@ describe("runReminderTick", () => {
     expect(fake.failed).toEqual([]);
   });
 
+  it("sends due reminders to the recipient user", async () => {
+    const now = new Date("2026-05-18T10:00:00.000Z");
+    const fake = createReminderRepository();
+    fake.repository.findDuePending = async () => [
+      {
+        dueAt: new Date("2026-05-18T09:59:00.000Z"),
+        entry: {
+          id: "entry_1",
+          title: "позвонить врачу"
+        },
+        entryId: "entry_1",
+        id: "delivery_1",
+        recipientUser: {
+          id: "recipient_1",
+          telegramId: "recipient-telegram"
+        },
+        recipientUserId: "recipient_1",
+        status: "pending",
+        user: {
+          id: "creator_1",
+          telegramId: "creator-telegram"
+        },
+        userId: "creator_1"
+      }
+    ];
+    const sentMessages: Array<{ chatId: number | string; text: string }> = [];
+    const telegramClient = {
+      async sendMessage(input) {
+        sentMessages.push(input);
+
+        return {
+          messageId: "telegram_777"
+        };
+      }
+    } satisfies TelegramClient;
+
+    await runReminderTick({
+      batchSize: 10,
+      now,
+      repository: fake.repository,
+      telegramClient
+    });
+
+    expect(sentMessages).toEqual([
+      {
+        chatId: "recipient-telegram",
+        text: "Напоминание: позвонить врачу"
+      }
+    ]);
+  });
+
   it("does not send reminders that are not returned by repository", async () => {
     const fake = createReminderRepository();
     const sentMessages: Array<{ chatId: number | string; text: string }> = [];
@@ -128,6 +184,11 @@ describe("runReminderTick", () => {
         },
         entryId: "entry_1",
         id: "delivery_1",
+        recipientUser: {
+          id: "user_1",
+          telegramId: "70001"
+        },
+        recipientUserId: "user_1",
         status: "pending",
         user: {
           id: "user_1",
@@ -174,6 +235,11 @@ describe("runReminderTick", () => {
         },
         entryId: "entry_1",
         id: "delivery_1",
+        recipientUser: {
+          id: "user_1",
+          telegramId: null
+        },
+        recipientUserId: "user_1",
         status: "pending",
         user: {
           id: "user_1",
@@ -204,7 +270,7 @@ describe("runReminderTick", () => {
     expect(sentMessages).toEqual([]);
     expect(fake.failed).toEqual([
       {
-        error: "User has no Telegram id",
+        error: "Reminder recipient has no Telegram id",
         id: "delivery_1"
       }
     ]);

@@ -69,14 +69,18 @@ export type PersistedUser = {
 };
 
 export type PersistedRawMessage = {
+  createdById: string;
   id: string;
   userId: string;
+  workspaceId: string;
 };
 
 export type PersistedEntry = {
+  createdById: string;
   id: string;
   userId: string;
   rawMessageId: string;
+  workspaceId: string;
   type: EntryType;
   title: string;
 };
@@ -95,6 +99,7 @@ export type CreateRawMessageWithEntriesResult = {
 
 export type ReminderDeliveryCreateInput = {
   entryId: string;
+  recipientUserId: string;
   userId: string;
   status: ReminderDeliveryStatus;
   dueAt: Date;
@@ -103,6 +108,7 @@ export type ReminderDeliveryCreateInput = {
 export type ReminderDeliveryRecord = {
   id: string;
   entryId: string;
+  recipientUserId: string;
   userId: string;
   status: ReminderDeliveryStatus;
   dueAt: Date;
@@ -112,6 +118,10 @@ export type ReminderDeliveryRecord = {
   entry: {
     id: string;
     title: string;
+  };
+  recipientUser: {
+    id: string;
+    telegramId: string | null;
   };
   user: {
     id: string;

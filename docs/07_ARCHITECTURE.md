@@ -34,6 +34,8 @@ AI Services
 
 Database
   - users
+  - auth identities
+  - workspaces / workspace members
   - raw messages
   - entries
   - categories/tags
@@ -87,9 +89,28 @@ User
 - plan
 - createdAt
 
+AuthIdentity
+- id
+- userId
+- provider: telegram/google/etc.
+- providerUserId
+
+Workspace
+- id
+- type: PERSONAL
+- name
+- ownerUserId
+
+WorkspaceMember
+- workspaceId
+- userId
+- role: OWNER/MEMBER
+
 RawMessage
 - id
 - userId
+- workspaceId
+- createdById
 - source: telegram/app
 - telegramUpdateId
 - telegramMessageId
@@ -102,6 +123,8 @@ RawMessage
 Entry
 - id
 - userId
+- workspaceId
+- createdById
 - rawMessageId
 - type
 - title
@@ -121,6 +144,7 @@ Entry
 Category
 - id
 - userId
+- workspaceId
 - type
 - name
 
@@ -130,6 +154,7 @@ ReminderDelivery
 - id
 - entryId
 - userId
+- recipientUserId
 - status
 - dueAt
 - deliveredAt
@@ -164,6 +189,8 @@ Telegram update
   -> validate webhook secret
   -> idempotency check
   -> resolve/create user
+  -> ensure telegram AuthIdentity
+  -> ensure user's PERSONAL Workspace + OWNER membership
   -> apply per-user rate limit
   -> handle privacy commands like /delete_me before AI
   -> reserve monthly message/voice quota
@@ -284,6 +311,97 @@ Deploy preparation
   -> telegram:set-webhook script calls Telegram setWebhook with PUBLIC_APP_URL/webhooks/telegram and TELEGRAM_WEBHOOK_SECRET as secret_token
   -> Render/Railway/Fly examples use deploy:start and document required env vars
 ```
+
+Текущий workspace foundation:
+
+```text
+Ownership model
+  -> existing personal MVP behavior is preserved
+  -> every Telegram user gets one PERSONAL workspace
+  -> every personal workspace gets OWNER WorkspaceMember for the user
+  -> AuthIdentity stores provider/providerUserId separately from User.telegramId
+  -> RawMessage and Entry keep deprecated userId for compatibility
+  -> RawMessage.workspaceId and Entry.workspaceId are the new ownership scope
+  -> RawMessage.createdById and Entry.createdById record actor/creator
+  -> Category is scoped by workspaceId
+  -> ReminderDelivery keeps userId for compatibility and adds recipientUserId
+  -> reminder worker sends to recipientUserId, not necessarily creator userId
+
+Implemented before MVP deploy
+  -> AuthIdentity
+  -> Workspace
+  -> WorkspaceMember
+  -> Entry.workspaceId
+  -> Entry.createdById
+  -> RawMessage.workspaceId
+  -> RawMessage.createdById
+  -> Category.workspaceId
+  -> ReminderDelivery.recipientUserId
+
+Migration policy
+  -> create one PERSONAL workspace per existing User
+  -> create OWNER WorkspaceMember for the user
+  -> backfill Entry.workspaceId from the user's personal workspace
+  -> backfill Entry.createdById from Entry.userId
+  -> backfill RawMessage.workspaceId from the user's personal workspace
+  -> backfill RawMessage.createdById from RawMessage.userId
+  -> backfill Category.workspaceId from the user's personal workspace
+  -> backfill ReminderDelivery.recipientUserId from ReminderDelivery.userId
+  -> keep old userId fields for one or two releases as compatibility fields
+  -> treat workspaceId and createdById as the new source of truth for ownership
+
+Roadmap before shared beta
+  -> Invite model
+  -> List / ListItem for shared lists
+  -> Entry visibility
+  -> assignedToId
+  -> shared workspace switcher in Mini App
+
+Later roadmap
+  -> Calendar / CalendarEvent
+  -> Google Calendar integration
+  -> Telegram group chat integration
+  -> fine-grained permissions
+  -> audit log
+```
+
+## Workspace model rationale
+
+MVP remains Telegram-first and personal by default. The important structural
+change is that the product no longer depends only on `User -> Entries`.
+The forward-compatible ownership path is:
+
+```text
+User -> WorkspaceMember -> Workspace -> Entries
+```
+
+Authentication identity is separate from the user profile:
+
+```text
+User -> AuthIdentity
+```
+
+This keeps the current single-user Telegram flow unchanged while making these
+future scenarios additive instead of architectural rewrites:
+
+```text
+multi-auth
+family accounts
+team workspaces
+shared shopping lists
+shared calendars
+shared tasks and reminders
+"Семья"
+"Команда"
+"Общий список покупок"
+"Напомнить всем"
+"Назначить задачу Маше"
+"Показать семейные расходы за месяц"
+```
+
+Do not add enterprise RBAC in the MVP. The current foundation is intentionally
+minimal: personal workspace, owner membership, workspace-scoped records, creator
+tracking, and reminder recipient tracking.
 
 ## Время и timezone
 

@@ -12,6 +12,15 @@ enum UserPlan {
   pro
 }
 
+enum WorkspaceType {
+  PERSONAL
+}
+
+enum WorkspaceRole {
+  OWNER
+  MEMBER
+}
+
 enum InputSource {
   telegram
   app
@@ -64,21 +73,76 @@ model User {
   plan               UserPlan           @default(free)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
+  authIdentities     AuthIdentity[]
   aiUsages           AiUsage[]
   categories         Category[]
   corrections        Correction[]
-  entries            Entry[]
+  createdEntries     Entry[]            @relation("EntryCreatedBy")
+  createdRawMessages RawMessage[]       @relation("RawMessageCreatedBy")
+  entries            Entry[]            @relation("EntryUser")
+  ownedWorkspaces    Workspace[]        @relation("WorkspaceOwner")
   quotas             UserQuota[]
-  rawMessages        RawMessage[]
-  reminderDeliveries ReminderDelivery[]
+  rawMessages        RawMessage[]       @relation("RawMessageUser")
+  recipientReminders ReminderDelivery[] @relation("ReminderRecipient")
+  reminderDeliveries ReminderDelivery[] @relation("ReminderDeliveryUser")
   tags               Tag[]
+  workspaceMembers   WorkspaceMember[]
 
   @@map("users")
+}
+
+model AuthIdentity {
+  id             String   @id @default(cuid())
+  userId         String
+  provider       String
+  providerUserId String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model Workspace {
+  id          String            @id @default(cuid())
+  type        WorkspaceType
+  name        String
+  ownerUserId String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  categories  Category[]
+  entries     Entry[]
+  members     WorkspaceMember[]
+  owner       User              @relation("WorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  rawMessages RawMessage[]
+
+  @@unique([ownerUserId, type])
+  @@index([ownerUserId])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
 }
 
 model RawMessage {
   id                String              @id @default(cuid())
   userId            String
+  workspaceId       String
+  createdById       String
   source            InputSource
   telegramUpdateId  String?
   telegramMessageId String?
@@ -89,18 +153,24 @@ model RawMessage {
   createdAt         DateTime            @default(now())
   aiUsages          AiUsage[]
   corrections       Correction[]
+  createdBy         User                @relation("RawMessageCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   entries           Entry[]
-  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user              User                @relation("RawMessageUser", fields: [userId], references: [id], onDelete: Cascade)
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([source, telegramUpdateId])
   @@unique([userId, telegramMessageId])
   @@index([userId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([createdById])
   @@map("raw_messages")
 }
 
 model Entry {
   id                 String             @id @default(cuid())
   userId             String
+  workspaceId        String
+  createdById        String
   rawMessageId       String
   type               EntryType
   title              String
@@ -118,13 +188,18 @@ model Entry {
   updatedAt          DateTime           @updatedAt
   category           Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   corrections        Correction[]
+  createdBy          User               @relation("EntryCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   rawMessage         RawMessage         @relation(fields: [rawMessageId], references: [id], onDelete: Cascade)
   reminderDeliveries ReminderDelivery[]
   tags               EntryTag[]
-  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User               @relation("EntryUser", fields: [userId], references: [id], onDelete: Cascade)
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, type, createdAt])
   @@index([userId, dueAt])
+  @@index([workspaceId, type, createdAt])
+  @@index([workspaceId, dueAt])
+  @@index([createdById])
   @@index([rawMessageId])
   @@map("entries")
 }
@@ -132,13 +207,16 @@ model Entry {
 model Category {
   id        String    @id @default(cuid())
   userId    String
+  workspaceId String
   type      EntryType
   name      String
   createdAt DateTime  @default(now())
   entries   Entry[]
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type, name])
+  @@unique([workspaceId, type, name])
   @@map("categories")
 }
 
@@ -168,6 +246,7 @@ model ReminderDelivery {
   id                String                 @id @default(cuid())
   entryId           String
   userId            String
+  recipientUserId   String
   status            ReminderDeliveryStatus @default(pending)
   dueAt             DateTime
   deliveredAt       DateTime?
@@ -176,10 +255,12 @@ model ReminderDelivery {
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
   entry             Entry                  @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipientUser     User                   @relation("ReminderRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  user              User                   @relation("ReminderDeliveryUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, dueAt])
   @@index([userId, dueAt])
+  @@index([recipientUserId, dueAt])
   @@map("reminder_deliveries")
 }
 

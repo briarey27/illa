@@ -176,15 +176,19 @@ function createTestDependencies(): {
           telegramId: input.user.telegramId
         },
         rawMessage: {
+          createdById: "user_1",
           id: "raw_1",
-          userId: "user_1"
+          userId: "user_1",
+          workspaceId: "workspace_1"
         },
         entries: input.entries.map((entry, index) => ({
+          createdById: "user_1",
           id: `entry_${index + 1}`,
           rawMessageId: "raw_1",
           title: entry.title,
           type: entry.type,
-          userId: "user_1"
+          userId: "user_1",
+          workspaceId: "workspace_1"
         }))
       } satisfies CreateRawMessageWithEntriesResult;
     }

@@ -47,6 +47,11 @@ function createDelivery(
     entryId: "entry_1",
     error: null,
     id: "delivery_1",
+    recipientUser: {
+      id: "user_1",
+      telegramId: "70001"
+    },
+    recipientUserId: "user_1",
     status: "pending",
     telegramMessageId: null,
     user: {
