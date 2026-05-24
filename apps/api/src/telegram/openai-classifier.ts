@@ -213,6 +213,18 @@ function normalizeSchemaForOpenAI(
     }
   }
 
+  if (normalized.type === "object" && normalized.additionalProperties === false) {
+    const properties = isRecord(normalized.properties) ? normalized.properties : {};
+
+    normalized.properties = properties;
+    normalized.required = Array.isArray(normalized.required)
+      ? normalized.required.filter(
+          (item): item is string =>
+            typeof item === "string" && Object.hasOwn(properties, item)
+        )
+      : Object.keys(properties);
+  }
+
   return normalized;
 }
 

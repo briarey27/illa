@@ -146,7 +146,14 @@ describe("OpenAIIntakeClassifier", () => {
     expect(schema.properties.items.items.properties.title).toEqual({
       type: "string"
     });
+    expect(schema.properties.items.items.properties.metadata).toEqual({
+      additionalProperties: false,
+      properties: {},
+      required: [],
+      type: "object"
+    });
     expect(schema.properties.items.items.required).toContain("title");
+    expect(schema.properties.items.items.required).toContain("metadata");
     expect(schemaText).not.toContain("\"type\":[");
     expect(schemaText).not.toContain("\"format\"");
     expect(schemaText).not.toContain("\"minimum\"");
