@@ -13,7 +13,7 @@ export class FallbackIntakeClassifier implements IntakeClassifier {
     return createFallbackIntakeOutput({
       language: input.language,
       clarifyingQuestion:
-        "Classifier is not configured yet. Please confirm this item manually."
+        "Classifier is not configured or did not return a safe structured result. Please confirm this item manually."
     });
   }
 }

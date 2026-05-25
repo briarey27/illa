@@ -95,7 +95,8 @@ describe("OpenAIIntakeClassifier", () => {
     expect(JSON.stringify(request)).not.toContain("70001");
   });
 
-  it("returns the existing manual-review fallback when model output is invalid", async () => {
+  it("returns manual-review fallback and emits sanitized diagnostics when model output is invalid", async () => {
+    const onDiagnostic = vi.fn();
     const classifier = new OpenAIIntakeClassifier({
       client: {
         responses: {
@@ -105,6 +106,7 @@ describe("OpenAIIntakeClassifier", () => {
         }
       },
       model: "gpt-5-nano",
+      onDiagnostic,
       schema: readJson<unknown>(contractPath),
       systemPrompt: readFileSync(promptPath, "utf8")
     });
@@ -124,6 +126,79 @@ describe("OpenAIIntakeClassifier", () => {
         type: "unknown"
       })
     ]);
+    expect(onDiagnostic).toHaveBeenCalledWith({
+      event: "openai_intake_parse_failed",
+      model: "gpt-5-nano",
+      outputSource: "output_text",
+      rawTextLogged: false,
+      validationErrors: expect.arrayContaining([expect.any(String)])
+    });
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain("что-то непонятное");
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain("70001");
+  });
+
+  it("emits sanitized diagnostics when the model returns valid unknown items", async () => {
+    const onDiagnostic = vi.fn();
+    const create = vi.fn(async () => ({
+      output_text: JSON.stringify({
+        schema_version: "1.0",
+        language: "ru",
+        items: [
+          {
+            client_item_id: "item-1",
+            type: "unknown",
+            title: "Needs manual review",
+            description: null,
+            amount: null,
+            currency: null,
+            category: null,
+            tags: [],
+            occurred_at: null,
+            due_at: null,
+            timezone: "Europe/Amsterdam",
+            status: "open",
+            source_span: null,
+            confidence: 0.2,
+            needs_confirmation: true,
+            metadata: {}
+          }
+        ],
+        clarifying_question: "Что сохранить?"
+      })
+    }));
+    const classifier = new OpenAIIntakeClassifier({
+      client: {
+        responses: {
+          create
+        }
+      },
+      model: "gpt-5-nano",
+      onDiagnostic,
+      schema: readJson<unknown>(contractPath),
+      systemPrompt: readFileSync(promptPath, "utf8")
+    });
+
+    const output = await classifier.classify({
+      defaultCurrency: "EUR",
+      language: "ru",
+      text: "секретный пользовательский текст",
+      timezone: "Europe/Amsterdam",
+      userTelegramId: "70001"
+    });
+
+    expect(output.items[0]?.type).toBe("unknown");
+    expect(onDiagnostic).toHaveBeenCalledWith({
+      event: "openai_intake_unknown_items",
+      itemCount: 1,
+      itemTypes: ["unknown"],
+      model: "gpt-5-nano",
+      rawTextLogged: false,
+      unknownCount: 1
+    });
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain(
+      "секретный пользовательский текст"
+    );
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain("70001");
   });
 
   it("normalizes nullable JSON Schema types for OpenAI strict structured outputs", () => {

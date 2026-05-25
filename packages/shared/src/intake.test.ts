@@ -70,7 +70,10 @@ describe("intake contract", () => {
       "expense_reminder_watchlist",
       "note_only",
       "ambiguous_reminder",
-      "category_correction"
+      "category_correction",
+      "call_work_tomorrow",
+      "movie_watchlist_raven",
+      "income_rub_prize"
     ]);
 
     for (const fixture of fixtures) {
@@ -85,6 +88,134 @@ describe("intake contract", () => {
 
     expect(result.ok).toBe(true);
     expect(result.output?.items).toHaveLength(3);
+  });
+
+  it("normalizes common model output drift before validation", () => {
+    const result = parseIntakeModelOutput({
+      schema_version: "1.0",
+      language: "ru",
+      items: [
+        {
+          client_item_id: "",
+          type: "task",
+          title: "созвониться завтра",
+          description: "",
+          amount: "",
+          currency: "usd",
+          category: "",
+          tags: [],
+          occurred_at: "",
+          due_at: "tomorrow",
+          timezone: "Europe/Amsterdam",
+          status: "open",
+          source_span: "",
+          confidence: 1.4,
+          needs_confirmation: false,
+          metadata: {}
+        }
+      ],
+      clarifying_question: ""
+    });
+
+    expect(result.ok).toBe(true);
+
+    if (!result.ok) {
+      throw new Error(result.errors.join("\n"));
+    }
+
+    expect(result.output.items[0]).toMatchObject({
+      amount: null,
+      category: null,
+      client_item_id: "item-1",
+      confidence: 1,
+      currency: null,
+      description: null,
+      due_at: null,
+      needs_confirmation: true,
+      source_span: null,
+      title: "созвониться завтра",
+      type: "task"
+    });
+    expect(result.output.clarifying_question).toBeNull();
+  });
+
+  it("normalizes non-semantic classifier drift before validation", () => {
+    const result = parseIntakeModelOutput({
+      schema_version: "1.0",
+      language: "ru",
+      items: [
+        {
+          client_item_id: "item-1",
+          type: "income",
+          title: "приз",
+          description: null,
+          amount: 71000000,
+          currency: "rub",
+          category: "prize",
+          tags: null,
+          occurred_at: null,
+          due_at: null,
+          timezone: "Europe/Amsterdam",
+          status: "active",
+          source_span: "Получил 71000000 рублей приз",
+          confidence: "0.93",
+          needs_confirmation: null,
+          metadata: {
+            source: "prize"
+          }
+        }
+      ],
+      clarifying_question: null
+    });
+
+    expect(result.ok).toBe(true);
+
+    if (!result.ok) {
+      throw new Error(result.errors.join("\n"));
+    }
+
+    expect(result.output.items[0]).toMatchObject({
+      amount: "71000000",
+      confidence: 0.93,
+      currency: "RUB",
+      metadata: {},
+      needs_confirmation: true,
+      status: null,
+      tags: [],
+      title: "приз",
+      type: "income"
+    });
+  });
+
+  it("accepts ISO datetimes with timezone offsets from the classifier", () => {
+    const result = parseIntakeModelOutput({
+      schema_version: "1.0",
+      language: "ru",
+      items: [
+        {
+          client_item_id: "item-1",
+          type: "reminder",
+          title: "позвонить врачу",
+          description: null,
+          amount: null,
+          currency: null,
+          category: null,
+          tags: [],
+          occurred_at: null,
+          due_at: "2026-05-26T10:00:00+02:00",
+          timezone: "Europe/Amsterdam",
+          status: "scheduled",
+          source_span: null,
+          confidence: 0.91,
+          needs_confirmation: false,
+          metadata: {}
+        }
+      ],
+      clarifying_question: null
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.output?.items[0]?.due_at).toBe("2026-05-26T10:00:00+02:00");
   });
 
   it("returns a confirmation fallback for invalid model output", () => {

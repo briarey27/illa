@@ -71,6 +71,8 @@ export type FinanceSummary = {
   net: string;
 };
 
+const summaryCurrency = "EUR";
+
 export class PrismaEntriesReadRepository {
   constructor(private readonly database: EntriesReadDatabaseClient) {}
 
@@ -115,9 +117,11 @@ export class PrismaEntriesReadRepository {
 
     let expense = 0;
     let income = 0;
-    const currency = entries.find((entry) => entry.currency)?.currency ?? "EUR";
-
     for (const entry of entries) {
+      if (entry.currency && entry.currency !== summaryCurrency) {
+        continue;
+      }
+
       const amount = Number.parseFloat(entry.amount?.toString() ?? "0");
 
       if (entry.type === "expense") {
@@ -130,7 +134,7 @@ export class PrismaEntriesReadRepository {
     }
 
     return {
-      currency,
+      currency: summaryCurrency,
       expense: formatMoney(expense),
       income: formatMoney(income),
       net: formatMoney(income - expense)

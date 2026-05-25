@@ -5,12 +5,16 @@ import {
   PrismaEntriesReadRepository
 } from "./entries-read-repository.js";
 
-function createDatabase(): EntriesReadDatabaseClient {
+function createDatabase(
+  financeEntries: Awaited<
+    ReturnType<EntriesReadDatabaseClient["entry"]["findMany"]>
+  > | null = null
+): EntriesReadDatabaseClient {
   return {
     entry: {
       async findMany(args) {
         if (typeof args.where.type === "object") {
-          return [
+          return financeEntries ?? [
             {
               amount: "38.00",
               createdAt: new Date("2026-05-18T10:00:00.000Z"),
@@ -94,6 +98,48 @@ describe("PrismaEntriesReadRepository", () => {
       expense: "38.00",
       income: "1200.00",
       net: "1162.00"
+    });
+  });
+
+  it("keeps the finance summary in EUR and does not mix foreign currency amounts", async () => {
+    const repository = new PrismaEntriesReadRepository(
+      createDatabase([
+        {
+          amount: "5.00",
+          createdAt: new Date("2026-05-18T12:00:00.000Z"),
+          currency: "USD",
+          dueAt: null,
+          id: "expense_usd",
+          needsConfirmation: false,
+          status: "done",
+          title: "coffee in dollars",
+          type: "expense"
+        },
+        {
+          amount: "38.00",
+          createdAt: new Date("2026-05-18T10:00:00.000Z"),
+          currency: "EUR",
+          dueAt: null,
+          id: "expense_eur",
+          needsConfirmation: false,
+          status: "done",
+          title: "продукты",
+          type: "expense"
+        }
+      ])
+    );
+
+    await expect(
+      repository.summarizeFinance({
+        from: new Date("2026-05-01T00:00:00.000Z"),
+        telegramId: "70001",
+        to: new Date("2026-06-01T00:00:00.000Z")
+      })
+    ).resolves.toEqual({
+      currency: "EUR",
+      expense: "38.00",
+      income: "0.00",
+      net: "-38.00"
     });
   });
 });

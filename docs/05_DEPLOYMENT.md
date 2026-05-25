@@ -55,6 +55,13 @@ LOG_LEVEL=info
 со strict structured output schema из `contracts/intake-output.schema.json`.
 Если ключ не задан или model output не проходит валидацию, backend сохраняет
 manual-review fallback item вместо падения webhook.
+Перед fallback parser принимает безопасные отклонения model output: ISO datetime
+с timezone offset, пустые nullable strings, numeric amount, tags/null,
+metadata extra fields, confidence вне 0..1 и не-finance amount/currency.
+Это снижает ложные `Needs manual review` на production.
+OpenAI classifier пишет sanitized diagnostics для parse failures и валидных
+unknown items: model, output source, validation errors, item counts/types.
+Raw private text и raw Telegram id в эти diagnostics не попадают.
 
 ## Deploy checklist
 

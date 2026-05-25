@@ -223,7 +223,9 @@ MVP ограничения текущего шага:
 - processing is fire-and-forget by default, tests can await it explicitly
 - idempotency store is in-memory; database unique constraints still protect RawMessage duplicates
 - classifier uses OpenAI Responses API strict structured output when OPENAI_API_KEY is configured
-- classifier falls back to a manual-review unknown item when OpenAI is not configured or returns invalid output
+- parser normalizes common safe model drift before fallback: empty nullable strings become null, numeric amount becomes string, tags become string[], metadata is constrained to {}, invalid status becomes null, non-finance amount/currency are ignored, confidence is clamped to 0..1, ISO datetimes with timezone offsets are accepted, and invalid relative date strings become null with needsConfirmation=true
+- if OpenAI is not configured or still returns invalid output, backend stores manual-review unknown instead of guessing
+- classifier emits sanitized diagnostics for parse failures and model-returned unknown items; diagnostics include model, output source, validation errors, item counts/types, and never include raw user text or raw Telegram id
 - Prisma Client is loaded lazily and must be generated before DB-backed webhook processing
 ```
 
@@ -466,6 +468,14 @@ expense/income amount должен быть Decimal/string
 currency default из User.defaultCurrency
 category может быть AI suggested
 user correction запоминается как rule/preference
+```
+
+Текущее MVP-ограничение для отчётов:
+
+```text
+Finance summary считается только в EUR.
+Записи в других валютах сохраняются и показываются в списке Entries со своей валютой.
+До появления FX/multi-currency отчётов не-EUR суммы не смешиваются с EUR summary и не меняют валюту всего приложения.
 ```
 
 ## Telegram Bot commands

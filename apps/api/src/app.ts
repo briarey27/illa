@@ -30,7 +30,10 @@ import {
 import { RuleBasedTelegramCorrectionService } from "./telegram/correction-service.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
 import { InMemoryRateLimiter } from "./telegram/rate-limiter.js";
-import { createConfiguredIntakeClassifier } from "./telegram/openai-classifier.js";
+import {
+  createConfiguredIntakeClassifier,
+  type OpenAIIntakeDiagnostic
+} from "./telegram/openai-classifier.js";
 import { createRedactedLoggerOptions } from "./security.js";
 import {
   registerTelegramWebhook,
@@ -187,7 +190,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       telegram?.allowedUserIds ??
       parseTelegramAllowedUserIds(process.env.TELEGRAM_ALLOWED_USER_IDS),
     awaitProcessing: telegram?.awaitProcessing,
-    dependencies: telegram?.dependencies ?? createDefaultTelegramDependencies(),
+    dependencies: telegram?.dependencies ?? createDefaultTelegramDependencies(app),
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
   });
   void registerEntriesRoutes(app, {
@@ -234,12 +237,14 @@ function createDefaultEntriesWriteRepository(): EntriesWriteRepository {
   };
 }
 
-function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
+function createDefaultTelegramDependencies(app: FastifyInstance): TelegramWebhookDependencies {
   const entriesReadRepository = createDefaultEntriesReadRepository();
   const entriesWriteRepository = createDefaultEntriesWriteRepository();
 
   return {
-    classifier: createConfiguredIntakeClassifier(),
+    classifier: createConfiguredIntakeClassifier({
+      onDiagnostic: (diagnostic) => logOpenAIIntakeDiagnostic(app, diagnostic)
+    }),
     correctionService: new RuleBasedTelegramCorrectionService(
       entriesReadRepository,
       entriesWriteRepository
@@ -255,4 +260,16 @@ function createDefaultTelegramDependencies(): TelegramWebhookDependencies {
     transcriber: new UnconfiguredVoiceTranscriptionService(),
     usageTracker: new LazyPrismaUsageTracker()
   };
+}
+
+function logOpenAIIntakeDiagnostic(
+  app: FastifyInstance,
+  diagnostic: OpenAIIntakeDiagnostic
+): void {
+  app.log.warn(
+    {
+      diagnostic
+    },
+    "OpenAI intake classifier diagnostic"
+  );
 }

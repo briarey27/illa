@@ -150,5 +150,92 @@
       ],
       "clarifying_question": "К какой записи применить исправление?"
     }
+  },
+  {
+    "name": "call_work_tomorrow",
+    "input": "позвонить завтра на работу в 8 утра",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "reminder",
+          "title": "позвонить на работу",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": null,
+          "tags": [],
+          "occurred_at": null,
+          "due_at": "2026-05-25T06:00:00.000Z",
+          "timezone": "Europe/Amsterdam",
+          "status": "scheduled",
+          "source_span": "позвонить завтра на работу в 8 утра",
+          "confidence": 0.88,
+          "needs_confirmation": false,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": null
+    }
+  },
+  {
+    "name": "movie_watchlist_raven",
+    "input": "классный фильм \"Ворон\" посмотреть",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "watchlist",
+          "title": "Ворон",
+          "description": null,
+          "amount": null,
+          "currency": null,
+          "category": "movie",
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": null,
+          "status": "open",
+          "source_span": "фильм \"Ворон\" посмотреть",
+          "confidence": 0.9,
+          "needs_confirmation": false,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": null
+    }
+  },
+  {
+    "name": "income_rub_prize",
+    "input": "Получил 71000000 рублей приз",
+    "output": {
+      "schema_version": "1.0",
+      "language": "ru",
+      "items": [
+        {
+          "client_item_id": "item-1",
+          "type": "income",
+          "title": "приз",
+          "description": null,
+          "amount": "71000000",
+          "currency": "RUB",
+          "category": "prize",
+          "tags": [],
+          "occurred_at": null,
+          "due_at": null,
+          "timezone": "Europe/Amsterdam",
+          "status": "open",
+          "source_span": "Получил 71000000 рублей приз",
+          "confidence": 0.92,
+          "needs_confirmation": false,
+          "metadata": {}
+        }
+      ],
+      "clarifying_question": null
+    }
   }
 ]

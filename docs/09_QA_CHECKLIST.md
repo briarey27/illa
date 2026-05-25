@@ -42,6 +42,33 @@ type не должен быть unknown при доступном OPENAI_API_KEY
 ```text
 reminder/task, dueAt tomorrow 10:00 user timezone
 scheduled delivery
+type не должен быть unknown при доступном OPENAI_API_KEY
+```
+
+Отправить:
+
+```text
+позвонить завтра на работу в 8 утра
+```
+
+Ожидается:
+
+```text
+reminder/task, title содержит "позвонить на работу"
+type не должен быть unknown
+```
+
+Отправить:
+
+```text
+классный фильм "Ворон" посмотреть
+```
+
+Ожидается:
+
+```text
+watchlist entry, title "Ворон", category movie
+type не должен быть unknown
 ```
 
 Отправить:
@@ -54,6 +81,32 @@ scheduled delivery
 
 ```text
 3 entries from 1 RawMessage
+```
+
+Отправить:
+
+```text
+Потратил 5 долларов на кофе
+```
+
+Ожидается:
+
+```text
+expense entry, amount 5, currency USD
+Finance summary остаётся в EUR и не прибавляет USD amount к EUR totals
+```
+
+Отправить:
+
+```text
+Получил 71000000 рублей приз
+```
+
+Ожидается:
+
+```text
+income entry, amount 71000000, currency RUB
+type не должен быть unknown
 ```
 
 ## Voice cases
@@ -83,6 +136,7 @@ raw audio deleted
 - /api/entries without session cookie returns 401 in production mode
 - Sign out clears session and returns to /app login
 - Mark income correction works from authenticated dashboard
+- Finance summary currency stays EUR after non-EUR entries
 ```
 
 ## Reminder cases
@@ -130,4 +184,13 @@ check DB has no user rows
 [ ] backups enabled
 [ ] error alerts configured
 [ ] test user can create expense/task/watchlist
+```
+
+## Classifier diagnostics
+
+```text
+- если запись стала Needs manual review, проверить logs api на "OpenAI intake classifier diagnostic"
+- event=openai_intake_unknown_items означает, что модель вернула валидный unknown
+- event=openai_intake_parse_failed означает, что backend откинул output по validation errors
+- diagnostics не должны содержать raw private text или raw Telegram id
 ```

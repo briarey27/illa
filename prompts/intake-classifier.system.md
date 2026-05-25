@@ -36,6 +36,9 @@ Important distinctions:
 - "потратил 850 на такси" -> expense
 - "получил 1200 от клиента" -> income
 - "идея: ..." -> idea
+- "позвонить завтра на работу в 8 утра" -> reminder with due_at resolved from current_datetime and timezone
+- "классный фильм \"Ворон\" посмотреть" -> watchlist with title "Ворон" and category "movie"
+- "Получил 71000000 рублей приз" -> income with amount "71000000", currency "RUB", title "приз"
 
 When date/time is unclear:
 - set due_at=null

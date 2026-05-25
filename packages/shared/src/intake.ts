@@ -48,8 +48,10 @@ export const intakeItemStatuses = [
   "archived"
 ] as const;
 
+const intakeItemTypeSet = new Set<string>(intakeItemTypes);
+const intakeItemStatusSet = new Set<string>(intakeItemStatuses);
 const nullableStringSchema = z.string().nullable();
-const nullableDateTimeSchema = z.string().datetime().nullable();
+const nullableDateTimeSchema = z.string().datetime({ offset: true }).nullable();
 
 export const intakeItemSchema = z.strictObject({
   client_item_id: z.string(),
@@ -137,7 +139,7 @@ export function parseIntakeModelOutput(
     };
   }
 
-  const parsed = intakeOutputSchema.safeParse(decoded.value);
+  const parsed = intakeOutputSchema.safeParse(normalizeDecodedOutput(decoded.value));
 
   if (parsed.success) {
     return {
@@ -157,6 +159,159 @@ export function parseIntakeModelOutput(
       return `${path}: ${issue.message}`;
     })
   };
+}
+
+function normalizeDecodedOutput(value: unknown): unknown {
+  if (!isRecord(value)) {
+    return value;
+  }
+
+  const normalized = {
+    ...value
+  };
+
+  normalized.language = normalizeNullableString(normalized.language) ?? "unknown";
+  normalized.clarifying_question = normalizeNullableString(
+    normalized.clarifying_question
+  );
+
+  if (Array.isArray(normalized.items)) {
+    normalized.items = normalized.items.map((item, index) =>
+      normalizeDecodedItem(item, index)
+    );
+  }
+
+  return normalized;
+}
+
+function normalizeDecodedItem(value: unknown, index: number): unknown {
+  if (!isRecord(value)) {
+    return value;
+  }
+
+  const type = normalizeItemType(value.type);
+  const isFinancial = type === "expense" || type === "income";
+  const normalized = {
+    ...value
+  };
+
+  normalized.type = type;
+  normalized.client_item_id =
+    typeof normalized.client_item_id === "string" &&
+    normalized.client_item_id.trim().length > 0
+      ? normalized.client_item_id
+      : `item-${index + 1}`;
+  normalized.description = normalizeNullableString(normalized.description);
+  normalized.amount = isFinancial
+    ? normalizeAmount(normalized.amount)
+    : null;
+  normalized.currency = isFinancial
+    ? normalizeCurrency(normalized.currency)
+    : null;
+  normalized.category = normalizeNullableString(normalized.category);
+  normalized.tags = normalizeTags(normalized.tags);
+  normalized.occurred_at = normalizeNullableDateTime(normalized.occurred_at);
+  normalized.timezone = normalizeNullableString(normalized.timezone);
+  normalized.status = normalizeStatus(normalized.status);
+  normalized.source_span = normalizeNullableString(normalized.source_span);
+  normalized.metadata = {};
+
+  const dueAt = normalizeNullableDateTime(normalized.due_at);
+  normalized.due_at = dueAt;
+
+  if (value.due_at !== null && value.due_at !== undefined && dueAt === null) {
+    normalized.needs_confirmation = true;
+  }
+
+  normalized.confidence = normalizeConfidence(normalized.confidence);
+  normalized.needs_confirmation =
+    typeof normalized.needs_confirmation === "boolean"
+      ? normalized.needs_confirmation
+      : true;
+
+  return normalized;
+}
+
+function normalizeItemType(value: unknown): string {
+  if (typeof value !== "string") {
+    return "unknown";
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  if (intakeItemTypeSet.has(normalized)) {
+    return normalized;
+  }
+
+  return "unknown";
+}
+
+function normalizeNullableString(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeAmount(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+
+  return normalizeNullableString(value);
+}
+
+function normalizeCurrency(value: unknown): string | null {
+  const normalized = normalizeNullableString(value);
+
+  return normalized ? normalized.toUpperCase() : null;
+}
+
+function normalizeTags(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function normalizeStatus(value: unknown): string | null {
+  const normalized = normalizeNullableString(value)?.toLowerCase();
+
+  return normalized && intakeItemStatusSet.has(normalized) ? normalized : null;
+}
+
+function normalizeConfidence(value: unknown): number {
+  const confidence =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number.parseFloat(value)
+        : 0;
+
+  if (!Number.isFinite(confidence)) {
+    return 0;
+  }
+
+  return Math.min(1, Math.max(0, confidence));
+}
+
+function normalizeNullableDateTime(value: unknown): string | null {
+  const normalized = normalizeNullableString(value);
+
+  if (!normalized) {
+    return null;
+  }
+
+  const parsed = z.string().datetime({ offset: true }).safeParse(normalized);
+
+  return parsed.success ? parsed.data : null;
 }
 
 export function createFallbackIntakeOutput(
@@ -212,4 +367,8 @@ function decodeModelOutput(
       error: "model output is not valid JSON"
     };
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
