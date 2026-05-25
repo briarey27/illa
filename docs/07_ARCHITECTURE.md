@@ -222,8 +222,12 @@ MVP ограничения текущего шага:
 ```text
 - processing is fire-and-forget by default, tests can await it explicitly
 - idempotency store is in-memory; database unique constraints still protect RawMessage duplicates
-- classifier uses OpenAI Responses API strict structured output when OPENAI_API_KEY is configured
-- parser normalizes common safe model drift before fallback: empty nullable strings become null, numeric amount becomes string, tags become string[], metadata is constrained to {}, invalid status becomes null, non-finance amount/currency are ignored, confidence is clamped to 0..1, ISO datetimes with timezone offsets are accepted, and invalid relative date strings become null with needsConfirmation=true
+- classifier uses OpenAI Responses API strict structured output when OPENAI_API_KEY is configured; intake contract schema_version is 1.1
+- watchlist is currently the broad MVP bucket for content and places to consume later: books, articles, movies, series, videos, podcasts, restaurants, museums
+- item metadata is strict but no longer empty: content_type, list_name, quantity, original_title are preserved through parser normalization and persisted into Entry.metadata
+- parser normalizes common safe model drift before fallback: empty nullable strings become null, numeric amount becomes string, tags become string[], metadata is normalized to the declared keys, invalid status becomes null, non-finance amount/currency are ignored, confidence is clamped to 0..1, ISO datetimes with timezone offsets are accepted, and invalid relative date strings become null with needsConfirmation=true
+- classifier applies deterministic sanity rules after model output for obvious Russian micro-phrases such as "Почитать \"100 лет одиночества\"", "Посмотреть \"Дюна 2\"", "Купить молоко", simple expenses/incomes, links, and ideas
+- if normalized output remains uncertain (confidence < 0.75, unknown, or needs_confirmation=true), configured OpenAI classifier retries once with the fallback model (default gpt-5-mini; disable with OPENAI_CLASSIFIER_FALLBACK_MODEL=off)
 - if OpenAI is not configured or still returns invalid output, backend stores manual-review unknown instead of guessing
 - classifier emits sanitized diagnostics for parse failures and model-returned unknown items; diagnostics include model, output source, validation errors, item counts/types, and never include raw user text or raw Telegram id
 - Prisma Client is loaded lazily and must be generated before DB-backed webhook processing

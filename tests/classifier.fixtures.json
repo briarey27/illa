@@ -3,7 +3,7 @@
     "name": "expense_reminder_watchlist",
     "input": "Потратил 38 евро на продукты, завтра в 11 позвонить врачу и добавь Arrival посмотреть",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -22,7 +22,12 @@
           "source_span": "Потратил 38 евро на продукты",
           "confidence": 0.94,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         },
         {
           "client_item_id": "item-2",
@@ -40,7 +45,12 @@
           "source_span": "завтра в 11 позвонить врачу",
           "confidence": 0.88,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         },
         {
           "client_item_id": "item-3",
@@ -50,7 +60,9 @@
           "amount": null,
           "currency": null,
           "category": "movie",
-          "tags": [],
+          "tags": [
+            "watching"
+          ],
           "occurred_at": null,
           "due_at": null,
           "timezone": null,
@@ -58,7 +70,12 @@
           "source_span": "добавь Arrival посмотреть",
           "confidence": 0.92,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": "movie",
+            "list_name": "watching",
+            "quantity": null,
+            "original_title": "Arrival"
+          }
         }
       ],
       "clarifying_question": null
@@ -68,7 +85,7 @@
     "name": "note_only",
     "input": "Заметка: Андрей предпочитает созвоны после обеда",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -87,7 +104,12 @@
           "source_span": "Андрей предпочитает созвоны после обеда",
           "confidence": 0.96,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         }
       ],
       "clarifying_question": null
@@ -97,7 +119,7 @@
     "name": "ambiguous_reminder",
     "input": "Напомни про документы",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -116,7 +138,12 @@
           "source_span": "Напомни про документы",
           "confidence": 0.62,
           "needs_confirmation": true,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         }
       ],
       "clarifying_question": "Когда напомнить про документы?"
@@ -126,7 +153,7 @@
     "name": "category_correction",
     "input": "Нет, это не кафе, это продукты",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -145,7 +172,12 @@
           "source_span": "это не кафе, это продукты",
           "confidence": 0.7,
           "needs_confirmation": true,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         }
       ],
       "clarifying_question": "К какой записи применить исправление?"
@@ -155,7 +187,7 @@
     "name": "call_work_tomorrow",
     "input": "позвонить завтра на работу в 8 утра",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -174,7 +206,12 @@
           "source_span": "позвонить завтра на работу в 8 утра",
           "confidence": 0.88,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         }
       ],
       "clarifying_question": null
@@ -184,7 +221,7 @@
     "name": "movie_watchlist_raven",
     "input": "классный фильм \"Ворон\" посмотреть",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -195,7 +232,9 @@
           "amount": null,
           "currency": null,
           "category": "movie",
-          "tags": [],
+          "tags": [
+            "watching"
+          ],
           "occurred_at": null,
           "due_at": null,
           "timezone": null,
@@ -203,7 +242,12 @@
           "source_span": "фильм \"Ворон\" посмотреть",
           "confidence": 0.9,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": "movie",
+            "list_name": "watching",
+            "quantity": null,
+            "original_title": "Ворон"
+          }
         }
       ],
       "clarifying_question": null
@@ -213,7 +257,7 @@
     "name": "income_rub_prize",
     "input": "Получил 71000000 рублей приз",
     "output": {
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "language": "ru",
       "items": [
         {
@@ -232,7 +276,12 @@
           "source_span": "Получил 71000000 рублей приз",
           "confidence": 0.92,
           "needs_confirmation": false,
-          "metadata": {}
+          "metadata": {
+            "content_type": null,
+            "list_name": null,
+            "quantity": null,
+            "original_title": null
+          }
         }
       ],
       "clarifying_question": null

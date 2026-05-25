@@ -163,6 +163,7 @@ contracts/intake-output.schema.json
 src/contracts/intake.schema.ts или packages/shared/src/intake.ts
 prompts/intake-classifier.system.md
 tests/classifier.fixtures.json
+tests/intake-golden.ru.json
 ```
 
 Типы item:
@@ -185,7 +186,9 @@ Acceptance criteria:
 ```text
 - JSON Schema валидна
 - Zod schema соответствует JSON Schema
+- schema_version 1.1 содержит strict metadata: content_type, list_name, quantity, original_title
 - fixtures покрывают multi-intent message
+- golden-набор покрывает русские бытовые фразы "почитать/посмотреть/послушать/купить/потратил/получил"
 - parser service валидирует ответ модели
 - invalid output не сохраняется без fallback
 ```

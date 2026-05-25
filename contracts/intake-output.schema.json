@@ -13,7 +13,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0"
+      "const": "1.1"
     },
     "language": {
       "type": "string",
@@ -145,7 +145,50 @@
           },
           "metadata": {
             "type": "object",
-            "additionalProperties": false
+            "additionalProperties": false,
+            "required": [
+              "content_type",
+              "list_name",
+              "quantity",
+              "original_title"
+            ],
+            "properties": {
+              "content_type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "book",
+                  "article",
+                  "movie",
+                  "series",
+                  "video",
+                  "podcast",
+                  "place",
+                  "unknown",
+                  null
+                ]
+              },
+              "list_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quantity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "original_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
           }
         }
       }

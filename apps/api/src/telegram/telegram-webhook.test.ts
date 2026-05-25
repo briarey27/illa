@@ -23,7 +23,7 @@ const secretToken = "test-secret";
 
 function createClassifierOutput(): IntakeOutput {
   return {
-    schema_version: "1.0",
+    schema_version: "1.1",
     language: "ru",
     items: [
       {
@@ -42,7 +42,7 @@ function createClassifierOutput(): IntakeOutput {
         source_span: "Потратил 38 евро на продукты",
         confidence: 0.94,
         needs_confirmation: false,
-        metadata: {}
+        metadata: createEmptyMetadata()
       },
       {
         client_item_id: "item-2",
@@ -60,10 +60,19 @@ function createClassifierOutput(): IntakeOutput {
         source_span: "завтра в 11 позвонить врачу",
         confidence: 0.88,
         needs_confirmation: false,
-        metadata: {}
+        metadata: createEmptyMetadata()
       }
     ],
     clarifying_question: null
+  };
+}
+
+function createEmptyMetadata(): IntakeOutput["items"][number]["metadata"] {
+  return {
+    content_type: null,
+    list_name: null,
+    quantity: null,
+    original_title: null
   };
 }
 

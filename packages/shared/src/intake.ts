@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const intakeSchemaVersion = "1.0";
+export const intakeSchemaVersion = "1.1";
 
 export const intakeOutputPropertyKeys = [
   "schema_version",
@@ -48,10 +48,31 @@ export const intakeItemStatuses = [
   "archived"
 ] as const;
 
+export const intakeItemMetadataContentTypes = [
+  "book",
+  "article",
+  "movie",
+  "series",
+  "video",
+  "podcast",
+  "place",
+  "unknown"
+] as const;
+
 const intakeItemTypeSet = new Set<string>(intakeItemTypes);
 const intakeItemStatusSet = new Set<string>(intakeItemStatuses);
+const intakeItemMetadataContentTypeSet = new Set<string>(
+  intakeItemMetadataContentTypes
+);
 const nullableStringSchema = z.string().nullable();
 const nullableDateTimeSchema = z.string().datetime({ offset: true }).nullable();
+
+export const intakeItemMetadataSchema = z.strictObject({
+  content_type: z.enum(intakeItemMetadataContentTypes).nullable(),
+  list_name: nullableStringSchema,
+  quantity: nullableStringSchema,
+  original_title: nullableStringSchema
+});
 
 export const intakeItemSchema = z.strictObject({
   client_item_id: z.string(),
@@ -69,7 +90,7 @@ export const intakeItemSchema = z.strictObject({
   source_span: nullableStringSchema,
   confidence: z.number().min(0).max(1),
   needs_confirmation: z.boolean(),
-  metadata: z.strictObject({})
+  metadata: intakeItemMetadataSchema
 });
 
 export const intakeOutputSchema = z.strictObject({
@@ -83,6 +104,9 @@ export type IntakeItem = z.infer<typeof intakeItemSchema>;
 export type IntakeOutput = z.infer<typeof intakeOutputSchema>;
 export type IntakeItemType = IntakeItem["type"];
 export type IntakeItemStatus = NonNullable<IntakeItem["status"]>;
+export type IntakeItemMetadata = z.infer<typeof intakeItemMetadataSchema>;
+export type IntakeItemMetadataContentType =
+  (typeof intakeItemMetadataContentTypes)[number];
 
 export type IntakeParseSuccess = {
   ok: true;
@@ -214,7 +238,7 @@ function normalizeDecodedItem(value: unknown, index: number): unknown {
   normalized.timezone = normalizeNullableString(normalized.timezone);
   normalized.status = normalizeStatus(normalized.status);
   normalized.source_span = normalizeNullableString(normalized.source_span);
-  normalized.metadata = {};
+  normalized.metadata = normalizeMetadata(normalized.metadata);
 
   const dueAt = normalizeNullableDateTime(normalized.due_at);
   normalized.due_at = dueAt;
@@ -287,6 +311,40 @@ function normalizeStatus(value: unknown): string | null {
   return normalized && intakeItemStatusSet.has(normalized) ? normalized : null;
 }
 
+function normalizeMetadata(value: unknown): IntakeItemMetadata {
+  const record = isRecord(value) ? value : {};
+
+  return {
+    content_type: normalizeMetadataContentType(record.content_type),
+    list_name: normalizeNullableString(record.list_name),
+    quantity: normalizeNullableString(record.quantity),
+    original_title: normalizeNullableString(record.original_title)
+  };
+}
+
+function normalizeMetadataContentType(
+  value: unknown
+): IntakeItemMetadataContentType | null {
+  const normalized = normalizeNullableString(value)?.toLowerCase();
+
+  if (!normalized) {
+    return null;
+  }
+
+  return intakeItemMetadataContentTypeSet.has(normalized)
+    ? (normalized as IntakeItemMetadataContentType)
+    : "unknown";
+}
+
+function createEmptyMetadata(): IntakeItemMetadata {
+  return {
+    content_type: null,
+    list_name: null,
+    quantity: null,
+    original_title: null
+  };
+}
+
 function normalizeConfidence(value: unknown): number {
   const confidence =
     typeof value === "number"
@@ -337,7 +395,7 @@ export function createFallbackIntakeOutput(
         source_span: null,
         confidence: 0,
         needs_confirmation: true,
-        metadata: {}
+        metadata: createEmptyMetadata()
       }
     ],
     clarifying_question:

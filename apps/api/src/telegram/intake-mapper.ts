@@ -59,6 +59,7 @@ function mapItemToEntry(item: IntakeOutput["items"][number]): EntryCreateInput {
     confidence: item.confidence,
     needsConfirmation: item.needs_confirmation,
     metadata: {
+      ...item.metadata,
       category: item.category,
       client_item_id: item.client_item_id,
       source_span: item.source_span,

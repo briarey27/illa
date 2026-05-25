@@ -4,9 +4,11 @@ import { dirname, resolve } from "node:path";
 import OpenAI from "openai";
 
 import {
+  applyClassificationSanityRules,
   buildIntakeStructuredOutputTextFormat,
   parseIntakeModelOutput,
   type IntakeOutput,
+  type IntakeParseResult,
   type StructuredOutputTextFormat
 } from "@nuqora/shared";
 
@@ -57,6 +59,8 @@ export type OpenAIResponsesClient = {
 export type OpenAIIntakeClassifierOptions = {
   client: OpenAIResponsesClient;
   model: string;
+  fallbackModel?: string | null;
+  fallbackConfidenceThreshold?: number;
   onDiagnostic?: (diagnostic: OpenAIIntakeDiagnostic) => void;
   schema: unknown;
   systemPrompt: string;
@@ -71,6 +75,8 @@ export type ConfiguredIntakeClassifierOptions = {
 };
 
 const defaultClassifierModel = "gpt-5-nano";
+const defaultFallbackClassifierModel = "gpt-5-mini";
+const defaultFallbackConfidenceThreshold = 0.75;
 const unsupportedStrictSchemaKeywords = new Set([
   "format",
   "maximum",
@@ -86,6 +92,8 @@ export class OpenAIIntakeClassifier implements IntakeClassifier {
   readonly model: string;
 
   private readonly client: OpenAIResponsesClient;
+  private readonly fallbackConfidenceThreshold: number;
+  private readonly fallbackModel: string | null;
   private readonly format: StructuredOutputTextFormat;
   private readonly now: () => Date;
   private readonly onDiagnostic: ((diagnostic: OpenAIIntakeDiagnostic) => void) | null;
@@ -93,6 +101,9 @@ export class OpenAIIntakeClassifier implements IntakeClassifier {
 
   constructor(options: OpenAIIntakeClassifierOptions) {
     this.client = options.client;
+    this.fallbackModel = options.fallbackModel ?? null;
+    this.fallbackConfidenceThreshold =
+      options.fallbackConfidenceThreshold ?? defaultFallbackConfidenceThreshold;
     this.format = createOpenAIStructuredOutputTextFormat(options.schema);
     this.model = options.model;
     this.now = options.now ?? (() => new Date());
@@ -101,10 +112,69 @@ export class OpenAIIntakeClassifier implements IntakeClassifier {
   }
 
   async classify(input: IntakeClassifierInput): Promise<IntakeOutput> {
+    const primary = await this.createAndParse(input, this.model);
+
+    if (primary.parsed.ok) {
+      const output = applyClassificationSanityRules(input.text, primary.parsed.output);
+      const fallbackModel = this.fallbackModel;
+
+      if (fallbackModel && this.shouldUseFallbackModel(output)) {
+        const fallback = await this.createAndParse(input, fallbackModel);
+
+        if (fallback.parsed.ok) {
+          const fallbackOutput = applyClassificationSanityRules(
+            input.text,
+            fallback.parsed.output
+          );
+
+          this.emitUnknownItemsDiagnostic(fallbackOutput);
+
+          return fallbackOutput;
+        }
+      }
+
+      this.emitUnknownItemsDiagnostic(output);
+
+      return output;
+    }
+
+    if (this.fallbackModel) {
+      const fallback = await this.createAndParse(input, this.fallbackModel);
+
+      if (fallback.parsed.ok) {
+        const fallbackOutput = applyClassificationSanityRules(
+          input.text,
+          fallback.parsed.output
+        );
+
+        this.emitUnknownItemsDiagnostic(fallbackOutput);
+
+        return fallbackOutput;
+      }
+    }
+
+    this.onDiagnostic?.({
+      event: "openai_intake_parse_failed",
+      model: this.model,
+      outputSource: primary.outputSource,
+      rawTextLogged: false,
+      validationErrors: primary.parsed.errors
+    });
+
+    return primary.parsed.fallback;
+  }
+
+  private async createAndParse(
+    input: IntakeClassifierInput,
+    model: string
+  ): Promise<{
+    outputSource: "output_parsed" | "output_text" | "empty";
+    parsed: IntakeParseResult;
+  }> {
     const response = await this.client.responses.create({
       input: buildClassifierInput(input, this.now()),
       instructions: this.systemPrompt,
-      model: this.model,
+      model,
       store: false,
       text: {
         format: this.format
@@ -118,21 +188,23 @@ export class OpenAIIntakeClassifier implements IntakeClassifier {
       }
     );
 
-    if (parsed.ok) {
-      this.emitUnknownItemsDiagnostic(parsed.output);
+    return {
+      outputSource,
+      parsed
+    };
+  }
 
-      return parsed.output;
+  private shouldUseFallbackModel(output: IntakeOutput): boolean {
+    if (!this.fallbackModel || this.fallbackModel === this.model) {
+      return false;
     }
 
-    this.onDiagnostic?.({
-      event: "openai_intake_parse_failed",
-      model: this.model,
-      outputSource,
-      rawTextLogged: false,
-      validationErrors: parsed.errors
-    });
-
-    return parsed.fallback;
+    return output.items.some(
+      (item) =>
+        item.type === "unknown" ||
+        item.needs_confirmation ||
+        item.confidence < this.fallbackConfidenceThreshold
+    );
   }
 
   private emitUnknownItemsDiagnostic(output: IntakeOutput): void {
@@ -168,11 +240,33 @@ export function createConfiguredIntakeClassifier(
     client: new OpenAI({
       apiKey
     }) as unknown as OpenAIResponsesClient,
+    fallbackConfidenceThreshold: parseFallbackConfidenceThreshold(
+      env.OPENAI_CLASSIFIER_FALLBACK_CONFIDENCE_THRESHOLD
+    ),
+    fallbackModel: parseFallbackModel(env.OPENAI_CLASSIFIER_FALLBACK_MODEL),
     model: env.OPENAI_CLASSIFIER_MODEL?.trim() || defaultClassifierModel,
     onDiagnostic: options.onDiagnostic,
     schema: readJson(options.schemaPath ?? defaultSchemaPath()),
     systemPrompt: readFileSync(options.promptPath ?? defaultPromptPath(), "utf8")
   });
+}
+
+function parseFallbackModel(value: string | undefined): string | null {
+  const normalized = value?.trim();
+
+  if (normalized === undefined || normalized.length === 0) {
+    return defaultFallbackClassifierModel;
+  }
+
+  return /^(?:off|false|none|disabled)$/iu.test(normalized) ? null : normalized;
+}
+
+function parseFallbackConfidenceThreshold(value: string | undefined): number {
+  const parsed = value === undefined ? NaN : Number.parseFloat(value);
+
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+    ? parsed
+    : defaultFallbackConfidenceThreshold;
 }
 
 export function createOpenAIStructuredOutputTextFormat(

@@ -18,7 +18,7 @@ function readJson<T>(path: string): T {
 }
 
 const expenseOutput = {
-  schema_version: "1.0",
+  schema_version: "1.1",
   language: "ru",
   items: [
     {
@@ -37,7 +37,12 @@ const expenseOutput = {
       source_span: "Потратил 12 евро на кофе",
       confidence: 0.94,
       needs_confirmation: false,
-      metadata: {}
+      metadata: {
+        content_type: null,
+        list_name: null,
+        quantity: null,
+        original_title: null
+      }
     }
   ],
   clarifying_question: null
@@ -137,11 +142,180 @@ describe("OpenAIIntakeClassifier", () => {
     expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain("70001");
   });
 
+  it("applies deterministic sanity rules before considering fallback model escalation", async () => {
+    const create = vi.fn(async () => ({
+      output_text: JSON.stringify({
+        schema_version: "1.1",
+        language: "ru",
+        items: [
+          {
+            client_item_id: "item-1",
+            type: "task",
+            title: "Почитать \"100 лет одиночества\"",
+            description: null,
+            amount: null,
+            currency: null,
+            category: null,
+            tags: [],
+            occurred_at: null,
+            due_at: null,
+            timezone: "Europe/Amsterdam",
+            status: "open",
+            source_span: "Почитать \"100 лет одиночества\"",
+            confidence: 0.62,
+            needs_confirmation: true,
+            metadata: {
+              content_type: null,
+              list_name: null,
+              quantity: null,
+              original_title: null
+            }
+          }
+        ],
+        clarifying_question: "Это задача?"
+      })
+    }));
+    const classifier = new OpenAIIntakeClassifier({
+      client: {
+        responses: {
+          create
+        }
+      },
+      fallbackModel: "gpt-5-mini",
+      model: "gpt-5-nano",
+      schema: readJson<unknown>(contractPath),
+      systemPrompt: readFileSync(promptPath, "utf8")
+    });
+
+    const output = await classifier.classify({
+      defaultCurrency: "EUR",
+      language: "ru",
+      text: "Почитать \"100 лет одиночества\"",
+      timezone: "Europe/Amsterdam",
+      userTelegramId: "70001"
+    });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(output.clarifying_question).toBeNull();
+    expect(output.items[0]).toMatchObject({
+      category: "book",
+      confidence: 0.95,
+      metadata: {
+        content_type: "book",
+        list_name: "reading",
+        original_title: "100 лет одиночества"
+      },
+      needs_confirmation: false,
+      tags: ["reading"],
+      title: "100 лет одиночества",
+      type: "watchlist"
+    });
+  });
+
+  it("uses the fallback model when the primary model remains uncertain", async () => {
+    const create = vi
+      .fn()
+      .mockResolvedValueOnce({
+        output_text: JSON.stringify({
+          schema_version: "1.1",
+          language: "ru",
+          items: [
+            {
+              client_item_id: "item-1",
+              type: "unknown",
+              title: "Needs manual review",
+              description: null,
+              amount: null,
+              currency: null,
+              category: null,
+              tags: [],
+              occurred_at: null,
+              due_at: null,
+              timezone: "Europe/Amsterdam",
+              status: "open",
+              source_span: null,
+              confidence: 0.3,
+              needs_confirmation: true,
+              metadata: {
+                content_type: null,
+                list_name: null,
+                quantity: null,
+                original_title: null
+              }
+            }
+          ],
+          clarifying_question: "Что сохранить?"
+        })
+      })
+      .mockResolvedValueOnce({
+        output_text: JSON.stringify({
+          schema_version: "1.1",
+          language: "ru",
+          items: [
+            {
+              client_item_id: "item-1",
+              type: "note",
+              title: "завтра договор",
+              description: null,
+              amount: null,
+              currency: null,
+              category: null,
+              tags: [],
+              occurred_at: null,
+              due_at: null,
+              timezone: "Europe/Amsterdam",
+              status: "open",
+              source_span: "завтра договор",
+              confidence: 0.82,
+              needs_confirmation: false,
+              metadata: {
+                content_type: null,
+                list_name: null,
+                quantity: null,
+                original_title: null
+              }
+            }
+          ],
+          clarifying_question: null
+        })
+      });
+    const classifier = new OpenAIIntakeClassifier({
+      client: {
+        responses: {
+          create
+        }
+      },
+      fallbackModel: "gpt-5-mini",
+      model: "gpt-5-nano",
+      schema: readJson<unknown>(contractPath),
+      systemPrompt: readFileSync(promptPath, "utf8")
+    });
+
+    const output = await classifier.classify({
+      defaultCurrency: "EUR",
+      language: "ru",
+      text: "завтра договор",
+      timezone: "Europe/Amsterdam",
+      userTelegramId: "70001"
+    });
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls.map((call) => call[0].model)).toEqual([
+      "gpt-5-nano",
+      "gpt-5-mini"
+    ]);
+    expect(output.items[0]).toMatchObject({
+      confidence: 0.84,
+      title: "завтра договор",
+      type: "task"
+    });
+  });
+
   it("emits sanitized diagnostics when the model returns valid unknown items", async () => {
     const onDiagnostic = vi.fn();
     const create = vi.fn(async () => ({
       output_text: JSON.stringify({
-        schema_version: "1.0",
+        schema_version: "1.1",
         language: "ru",
         items: [
           {
@@ -160,7 +334,12 @@ describe("OpenAIIntakeClassifier", () => {
             source_span: null,
             confidence: 0.2,
             needs_confirmation: true,
-            metadata: {}
+            metadata: {
+              content_type: null,
+              list_name: null,
+              quantity: null,
+              original_title: null
+            }
           }
         ],
         clarifying_question: "Что сохранить?"
@@ -221,10 +400,17 @@ describe("OpenAIIntakeClassifier", () => {
     expect(schema.properties.items.items.properties.title).toEqual({
       type: "string"
     });
-    expect(schema.properties.items.items.properties.metadata).toEqual({
+    expect(schema.properties.items.items.properties.metadata).toMatchObject({
       additionalProperties: false,
-      properties: {},
-      required: [],
+      properties: {
+        content_type: expect.objectContaining({
+          anyOf: expect.any(Array)
+        }),
+        list_name: expect.any(Object),
+        original_title: expect.any(Object),
+        quantity: expect.any(Object)
+      },
+      required: ["content_type", "list_name", "quantity", "original_title"],
       type: "object"
     });
     expect(schema.properties.items.items.required).toContain("title");

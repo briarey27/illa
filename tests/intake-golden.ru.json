@@ -1,0 +1,344 @@
+[
+  {
+    "text": "Почитать \"100 лет одиночества\"",
+    "expected": {
+      "type": "watchlist",
+      "title": "100 лет одиночества",
+      "category": "book",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "book",
+        "list_name": "reading",
+        "original_title": "100 лет одиночества"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Прочитать \"Clean Code\"",
+    "expected": {
+      "type": "watchlist",
+      "title": "Clean Code",
+      "category": "book",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "book",
+        "list_name": "reading",
+        "original_title": "Clean Code"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Добавь в почитать Clean Code",
+    "expected": {
+      "type": "watchlist",
+      "title": "Clean Code",
+      "category": "book",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "book",
+        "list_name": "reading",
+        "original_title": "Clean Code"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Почитать статью про embeddings",
+    "expected": {
+      "type": "watchlist",
+      "title": "статья про embeddings",
+      "category": "article",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "article",
+        "list_name": "reading"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "На потом статья про Postgres",
+    "expected": {
+      "type": "watchlist",
+      "title": "статья про Postgres",
+      "category": "article",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "article",
+        "list_name": "reading"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Сохранить статью про RAG почитать",
+    "expected": {
+      "type": "watchlist",
+      "title": "статья про RAG",
+      "category": "article",
+      "tags_include": ["reading"],
+      "metadata": {
+        "content_type": "article",
+        "list_name": "reading"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Посмотреть \"Дюна 2\"",
+    "expected": {
+      "type": "watchlist",
+      "title": "Дюна 2",
+      "category": "movie",
+      "tags_include": ["watching"],
+      "metadata": {
+        "content_type": "movie",
+        "list_name": "watching",
+        "original_title": "Дюна 2"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Посмотреть фильм \"Ворон\"",
+    "expected": {
+      "type": "watchlist",
+      "title": "Ворон",
+      "category": "movie",
+      "tags_include": ["watching"],
+      "metadata": {
+        "content_type": "movie",
+        "list_name": "watching"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Посмотреть сериал Severance",
+    "expected": {
+      "type": "watchlist",
+      "title": "Severance",
+      "category": "series",
+      "tags_include": ["watching"],
+      "metadata": {
+        "content_type": "series",
+        "list_name": "watching"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "На потом видео про TypeScript",
+    "expected": {
+      "type": "watchlist",
+      "title": "видео про TypeScript",
+      "category": "video",
+      "tags_include": ["watching"],
+      "metadata": {
+        "content_type": "video",
+        "list_name": "watching"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Послушать подкаст про AI agents",
+    "expected": {
+      "type": "watchlist",
+      "title": "подкаст про AI agents",
+      "category": "podcast",
+      "tags_include": ["listening"],
+      "metadata": {
+        "content_type": "podcast",
+        "list_name": "listening"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Послушать выпуск Лебедева",
+    "expected": {
+      "type": "watchlist",
+      "title": "выпуск Лебедева",
+      "category": "podcast",
+      "tags_include": ["listening"],
+      "metadata": {
+        "content_type": "podcast",
+        "list_name": "listening"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Попробовать ресторан BAK",
+    "expected": {
+      "type": "watchlist",
+      "title": "ресторан BAK",
+      "category": "place",
+      "tags_include": ["try"],
+      "metadata": {
+        "content_type": "place",
+        "list_name": "places"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Сходить в музей Rijksmuseum",
+    "expected": {
+      "type": "watchlist",
+      "title": "музей Rijksmuseum",
+      "category": "place",
+      "tags_include": ["visit"],
+      "metadata": {
+        "content_type": "place",
+        "list_name": "places"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Посмотреть презентацию клиента",
+    "expected": {
+      "type": "task",
+      "title_contains": "презентацию клиента"
+    }
+  },
+  {
+    "text": "Прочитать договор завтра",
+    "expected": {
+      "type": "task",
+      "title_contains": "договор"
+    }
+  },
+  {
+    "text": "Прочитать отчет клиента до пятницы",
+    "expected": {
+      "type": "task",
+      "title_contains": "отчет клиента"
+    }
+  },
+  {
+    "text": "Купить молоко",
+    "expected": {
+      "type": "shopping_item",
+      "title": "молоко",
+      "metadata": {
+        "quantity": null
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Купить молоко завтра в 9",
+    "expected": {
+      "type": "reminder",
+      "title_contains": "купить молоко"
+    }
+  },
+  {
+    "text": "Молоко яйца хлеб",
+    "expected": {
+      "type": "shopping_item",
+      "title": "Молоко яйца хлеб",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Купить молоко 2 литра",
+    "expected": {
+      "type": "shopping_item",
+      "title": "молоко",
+      "metadata": {
+        "quantity": "2 литра"
+      },
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Купил кофе 5 евро",
+    "expected": {
+      "type": "expense",
+      "title": "кофе",
+      "amount": "5",
+      "currency": "EUR",
+      "category": "coffee",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Потратил 850 на такси",
+    "expected": {
+      "type": "expense",
+      "title": "такси",
+      "amount": "850",
+      "category": "transport",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Потратил 38 евро на продукты",
+    "expected": {
+      "type": "expense",
+      "title": "продукты",
+      "amount": "38",
+      "currency": "EUR",
+      "category": "groceries",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Получил 1200 от клиента",
+    "expected": {
+      "type": "income",
+      "title": "клиента",
+      "amount": "1200",
+      "category": "client",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Получил 71000000 рублей приз",
+    "expected": {
+      "type": "income",
+      "title": "приз",
+      "amount": "71000000",
+      "currency": "RUB",
+      "category": "prize",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Идея: сделать быстрый ввод списков",
+    "expected": {
+      "type": "idea",
+      "title": "сделать быстрый ввод списков",
+      "needs_confirmation": false
+    }
+  },
+  {
+    "text": "Напомни завтра в 10 позвонить врачу",
+    "expected": {
+      "type": "reminder",
+      "title_contains": "позвонить врачу"
+    }
+  },
+  {
+    "text": "Завтра договор",
+    "expected": {
+      "type": "task",
+      "title_contains": "договор",
+      "needs_confirmation": true
+    }
+  },
+  {
+    "text": "Ссылка https://example.com/article",
+    "expected": {
+      "type": "link",
+      "title": "https://example.com/article",
+      "needs_confirmation": false
+    }
+  }
+]

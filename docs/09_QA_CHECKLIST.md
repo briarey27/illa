@@ -74,6 +74,20 @@ type не должен быть unknown
 Отправить:
 
 ```text
+Почитать "100 лет одиночества"
+```
+
+Ожидается:
+
+```text
+watchlist entry, title "100 лет одиночества", category book
+metadata.content_type book, metadata.list_name reading
+type не должен быть task
+```
+
+Отправить:
+
+```text
 Потратил 38 евро на продукты, завтра в 11 позвонить врачу, добавь Arrival посмотреть
 ```
 
@@ -170,7 +184,7 @@ check DB has no user rows
 ```text
 [ ] .env.production создан из .env.production.example
 [ ] SESSION_SECRET задан и не совпадает с example value
-[ ] OPENAI_API_KEY задан и OPENAI_CLASSIFIER_MODEL=gpt-5-nano
+[ ] OPENAI_API_KEY задан, OPENAI_CLASSIFIER_MODEL=gpt-5-nano, OPENAI_CLASSIFIER_FALLBACK_MODEL=gpt-5-mini
 [ ] TELEGRAM_ALLOWED_USER_IDS содержит только текущих beta-тестеров
 [ ] BotFather /setdomain указывает на production domain
 [ ] docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build отработал

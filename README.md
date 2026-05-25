@@ -57,6 +57,7 @@ AI Parser = одно сообщение превращает в одну или 
 - текстовые Telegram-сообщения;
 - голосовые Telegram-сообщения;
 - классификация в task, reminder, expense, income, note, idea, watchlist, shopping_item, link;
+- watchlist в MVP покрывает контент и места "на потом": книги, статьи, фильмы, сериалы, видео, подкасты, рестораны и музеи;
 - подтверждение результата в Telegram;
 - напоминания;
 - Mini App/Web App с Today, All Entries, Finance, Entry Detail, Settings;

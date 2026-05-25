@@ -40,6 +40,8 @@ PUBLIC_APP_URL=https://nuqora.com
 DATABASE_URL=
 OPENAI_API_KEY=
 OPENAI_CLASSIFIER_MODEL=gpt-5-nano
+OPENAI_CLASSIFIER_FALLBACK_MODEL=gpt-5-mini
+OPENAI_CLASSIFIER_FALLBACK_CONFIDENCE_THRESHOLD=0.75
 OPENAI_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
@@ -58,7 +60,15 @@ manual-review fallback item вместо падения webhook.
 Перед fallback parser принимает безопасные отклонения model output: ISO datetime
 с timezone offset, пустые nullable strings, numeric amount, tags/null,
 metadata extra fields, confidence вне 0..1 и не-finance amount/currency.
+Schema version 1.1 сохраняет strict metadata keys: `content_type`, `list_name`,
+`quantity`, `original_title`.
 Это снижает ложные `Needs manual review` на production.
+После успешного parse classifier применяет deterministic sanity rules для
+очевидных русских фраз про чтение/просмотр/прослушивание, покупки,
+расходы/доходы, ссылки и идеи. Если результат всё ещё uncertain
+(`confidence < 0.75`, `unknown` или `needs_confirmation=true`), classifier
+делает один retry на fallback model. Default: `gpt-5-mini`; отключение:
+`OPENAI_CLASSIFIER_FALLBACK_MODEL=off`.
 OpenAI classifier пишет sanitized diagnostics для parse failures и валидных
 unknown items: model, output source, validation errors, item counts/types.
 Raw private text и raw Telegram id в эти diagnostics не попадают.
@@ -113,6 +123,8 @@ POSTGRES_PASSWORD=<long-random-password>
 DATABASE_URL=postgresql://nuqora:<same-password>@postgres:5432/nuqora?schema=public
 OPENAI_API_KEY=<secret>
 OPENAI_CLASSIFIER_MODEL=gpt-5-nano
+OPENAI_CLASSIFIER_FALLBACK_MODEL=gpt-5-mini
+OPENAI_CLASSIFIER_FALLBACK_CONFIDENCE_THRESHOLD=0.75
 TELEGRAM_BOT_TOKEN=<secret>
 TELEGRAM_WEBHOOK_SECRET=<long-random-secret>
 TELEGRAM_ALLOWED_USER_IDS=<your-telegram-id>[,<tester-telegram-id>]
