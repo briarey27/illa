@@ -23,7 +23,8 @@ export const reviewTargetTypes = entryTypes.filter(
 export type ResolveReviewEntryInput = {
   entryId: string;
   targetType: ReviewTargetType;
-  telegramId: string;
+  telegramId?: string;
+  userId?: string;
 };
 
 export type ReviewResolutionSource = "ai" | "manual_fallback";
@@ -46,13 +47,15 @@ export type EntriesReviewResolver = {
 export type EntriesReviewRepository = {
   findEntryForReview(input: {
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }): Promise<EntryReviewSource | null>;
   resolveEntry(input: {
     correctionText: string;
     entryId: string;
     patch: EntryReviewResolutionPatch;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }): Promise<ResolveEntryReviewResult>;
 };
 
@@ -79,7 +82,8 @@ export class AiReviewResolutionService implements EntriesReviewResolver {
       correctionText: `Resolved review entry as ${input.targetType} via ${source}`,
       entryId: input.entryId,
       patch,
-      telegramId: input.telegramId
+      telegramId: input.telegramId,
+      userId: input.userId
     });
 
     if (!result) {
@@ -104,7 +108,7 @@ export class AiReviewResolutionService implements EntriesReviewResolver {
       language: entry.user.language,
       text: getEntrySourceText(entry),
       timezone: entry.user.timezone,
-      userTelegramId: input.telegramId
+      userTelegramId: input.telegramId ?? input.userId ?? "unknown"
     });
     const item = selectTargetItem(output, input.targetType);
 

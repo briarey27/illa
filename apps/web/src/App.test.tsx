@@ -18,7 +18,14 @@ describe("App", () => {
     const html = renderToStaticMarkup(
       <DashboardApp
         sessionUser={{
+          authIdentities: [
+            {
+              provider: "telegram",
+              providerUserId: "70001"
+            }
+          ],
           firstName: "Slava",
+          id: "user_1",
           telegramId: "70001"
         }}
       />
@@ -32,12 +39,39 @@ describe("App", () => {
     expect(html).toContain("паспорт у курьера до 18:00");
     expect(html).toContain("еженедельный digest");
     expect(html).toContain("https://platform.openai.com/docs");
-    expect(html).not.toContain("Settings");
+    expect(html).toContain("Settings");
+    expect(html).toContain("aria-haspopup=\"dialog\"");
+    expect(html).not.toContain("Authentication links");
     expect(html).not.toContain("EUR");
     expect(html).toContain("type=\"checkbox\"");
     expect(html).toContain("Delete");
     expect(html).toContain("Move to");
     expect(html).toContain("Expense");
+  });
+
+  it("renders auth links inside the settings surface", () => {
+    const html = renderToStaticMarkup(
+      <DashboardApp
+        initialSettingsOpen
+        sessionUser={{
+          authIdentities: [
+            {
+              provider: "telegram",
+              providerUserId: "70001"
+            }
+          ],
+          firstName: "Slava",
+          id: "user_1",
+          telegramId: "70001"
+        }}
+      />
+    );
+
+    expect(html).toContain("Authentication links");
+    expect(html).toContain("Telegram");
+    expect(html).toContain("Connected");
+    expect(html).toContain("Google");
+    expect(html).toContain("Not connected");
   });
 
   it("uses Review for unknown entries and entries that need confirmation", () => {

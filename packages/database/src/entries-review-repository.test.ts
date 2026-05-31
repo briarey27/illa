@@ -55,7 +55,8 @@ function createDatabase(entry: FakeEntry): {
           async findFirst(args) {
             if (
               args.where.id !== entry.id ||
-              args.where.user.telegramId !== entry.user.telegramId
+              (args.where.userId !== entry.userId &&
+                args.where.user?.telegramId !== entry.user.telegramId)
             ) {
               return null;
             }
@@ -99,6 +100,21 @@ describe("PrismaEntriesReviewRepository", () => {
         language: "ru",
         timezone: "Europe/Amsterdam"
       }
+    });
+  });
+
+  it("loads full entry context by session user id", async () => {
+    const fake = createDatabase(createReviewEntry());
+    const repository = new PrismaEntriesReviewRepository(fake.database);
+
+    await expect(
+      repository.findEntryForReview({
+        entryId: "entry_1",
+        userId: "user_1"
+      })
+    ).resolves.toMatchObject({
+      id: "entry_1",
+      title: "уточнить: такси 38"
     });
   });
 

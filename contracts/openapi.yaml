@@ -59,13 +59,75 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/telegram:
+    post:
+      summary: Verify Telegram Login Widget payload and issue a web session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Authenticated session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          description: Invalid Telegram auth payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Auth is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/me:
+    get:
+      summary: Return the current authenticated session.
+      responses:
+        "200":
+          description: Current session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/logout:
+    post:
+      summary: Clear the current web session.
+      responses:
+        "200":
+          description: Session cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                additionalProperties: false
   /api/entries:
     get:
-      summary: List entries for a Telegram user in dev mode.
+      summary: List entries for the authenticated session or a Telegram user in dev mode.
       parameters:
         - name: telegramId
           in: query
-          required: true
+          required: false
           schema:
             type: string
         - name: type
@@ -101,7 +163,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/entries/{id}:
     patch:
-      summary: Update an entry and record correction metadata in dev mode.
+      summary: Update an entry and record correction metadata.
       parameters:
         - name: id
           in: path
@@ -110,7 +172,7 @@ paths:
             type: string
         - name: telegramId
           in: query
-          required: true
+          required: false
           schema:
             type: string
       requestBody:
@@ -139,7 +201,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     delete:
-      summary: Delete an entry owned by the Telegram user.
+      summary: Delete an entry owned by the authenticated user.
       parameters:
         - name: id
           in: path
@@ -148,7 +210,7 @@ paths:
             type: string
         - name: telegramId
           in: query
-          required: true
+          required: false
           schema:
             type: string
       responses:
@@ -177,7 +239,7 @@ paths:
             type: string
         - name: telegramId
           in: query
-          required: true
+          required: false
           schema:
             type: string
       requestBody:
@@ -213,11 +275,11 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/finance/summary:
     get:
-      summary: Monthly finance summary for a Telegram user in dev mode.
+      summary: Monthly finance summary for the authenticated session or a Telegram user in dev mode.
       parameters:
         - name: telegramId
           in: query
-          required: true
+          required: false
           schema:
             type: string
         - name: month
@@ -270,6 +332,48 @@ components:
       properties:
         error:
           type: string
+      additionalProperties: false
+    AuthIdentitySummary:
+      type: object
+      required:
+        - provider
+        - providerUserId
+      properties:
+        provider:
+          type: string
+        providerUserId:
+          type: string
+      additionalProperties: false
+    SessionUser:
+      type: object
+      required:
+        - id
+        - firstName
+        - telegramId
+      properties:
+        id:
+          type: string
+        firstName:
+          type:
+            - string
+            - "null"
+        telegramId:
+          type:
+            - string
+            - "null"
+      additionalProperties: false
+    AuthSessionResponse:
+      type: object
+      required:
+        - user
+        - authIdentities
+      properties:
+        user:
+          $ref: "#/components/schemas/SessionUser"
+        authIdentities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthIdentitySummary"
       additionalProperties: false
     TelegramUpdate:
       type: object

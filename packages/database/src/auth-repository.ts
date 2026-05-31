@@ -26,6 +26,16 @@ type AuthIdentityUpsertArgs = {
   update: Record<string, never>;
 };
 
+type AuthIdentityFindManyArgs = {
+  where: {
+    userId: string;
+  };
+  select: {
+    provider: true;
+    providerUserId: true;
+  };
+};
+
 type WorkspaceUpsertArgs = {
   where: {
     ownerUserId_type: {
@@ -61,12 +71,18 @@ type AuthUserRecord = {
   telegramId: string | null;
 };
 
+export type AuthIdentitySummary = {
+  provider: string;
+  providerUserId: string;
+};
+
 type WorkspaceRecord = {
   id: string;
 };
 
 export type AuthDatabaseClient = {
   authIdentity: {
+    findMany(args: AuthIdentityFindManyArgs): Promise<AuthIdentitySummary[]>;
     upsert(args: AuthIdentityUpsertArgs): Promise<unknown>;
   };
   user: {
@@ -85,12 +101,18 @@ export type TelegramAuthUserInput = {
   telegramId: string;
 };
 
+export type AuthUser = {
+  firstName: string | null;
+  id: string;
+  telegramId: string | null;
+};
+
 export class PrismaAuthRepository {
   constructor(private readonly database: AuthDatabaseClient) {}
 
   async upsertTelegramUser(
     input: TelegramAuthUserInput
-  ): Promise<TelegramAuthUserInput> {
+  ): Promise<AuthUser> {
     const user = await this.database.user.upsert({
       where: {
         telegramId: input.telegramId
@@ -149,6 +171,22 @@ export class PrismaAuthRepository {
       update: {}
     });
 
-    return input;
+    return {
+      firstName: input.firstName,
+      id: user.id,
+      telegramId: user.telegramId
+    };
+  }
+
+  async listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]> {
+    return this.database.authIdentity.findMany({
+      where: {
+        userId
+      },
+      select: {
+        provider: true,
+        providerUserId: true
+      }
+    });
   }
 }

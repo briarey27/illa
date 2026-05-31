@@ -3,20 +3,36 @@ import { describe, expect, it } from "vitest";
 import { PrismaAuthRepository, type AuthDatabaseClient } from "./auth-repository.js";
 
 function createFakeDatabase(): {
-  authIdentities: unknown[];
+  authIdentities: Array<{
+    provider: string;
+    providerUserId: string;
+    userId: string;
+  }>;
   database: AuthDatabaseClient;
   users: Array<{ id: string; telegramId: string | null }>;
   workspaceMembers: unknown[];
   workspaces: Array<{ id: string; ownerUserId?: string; type?: string }>;
 } {
   const users: Array<{ id: string; telegramId: string | null }> = [];
-  const authIdentities: unknown[] = [];
+  const authIdentities: Array<{
+    provider: string;
+    providerUserId: string;
+    userId: string;
+  }> = [];
   const workspaces: Array<{ id: string; ownerUserId?: string; type?: string }> = [];
   const workspaceMembers: unknown[] = [];
 
   return {
     database: {
       authIdentity: {
+        async findMany(args) {
+          return authIdentities
+            .filter((identity) => identity.userId === args.where.userId)
+            .map((identity) => ({
+              provider: identity.provider,
+              providerUserId: identity.providerUserId
+            }));
+        },
         async upsert(args) {
           authIdentities.push(args.create);
         }
@@ -85,6 +101,7 @@ describe("PrismaAuthRepository", () => {
       })
     ).resolves.toEqual({
       firstName: "Slava",
+      id: "user_1",
       telegramId: "70001"
     });
 
@@ -113,6 +130,13 @@ describe("PrismaAuthRepository", () => {
         role: "OWNER",
         userId: "user_1",
         workspaceId: "workspace_1"
+      }
+    ]);
+
+    await expect(repository.listAuthIdentities("user_1")).resolves.toEqual([
+      {
+        provider: "telegram",
+        providerUserId: "70001"
       }
     ]);
   });

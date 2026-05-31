@@ -9,58 +9,66 @@ function createDatabase(
   financeEntries: Awaited<
     ReturnType<EntriesReadDatabaseClient["entry"]["findMany"]>
   > | null = null
-): EntriesReadDatabaseClient {
+): { database: EntriesReadDatabaseClient; findManyCalls: unknown[] } {
+  const findManyCalls: unknown[] = [];
+
   return {
-    entry: {
-      async findMany(args) {
-        if (typeof args.where.type === "object") {
-          return financeEntries ?? [
+    database: {
+      entry: {
+        async findMany(args) {
+          findManyCalls.push(args);
+
+          if (typeof args.where.type === "object") {
+            return financeEntries ?? [
+              {
+                amount: "38.00",
+                createdAt: new Date("2026-05-18T10:00:00.000Z"),
+                currency: "EUR",
+                dueAt: null,
+                id: "expense_1",
+                needsConfirmation: false,
+                status: "done",
+                title: "продукты",
+                type: "expense"
+              },
+              {
+                amount: "1200.00",
+                createdAt: new Date("2026-05-18T11:00:00.000Z"),
+                currency: "EUR",
+                dueAt: null,
+                id: "income_1",
+                needsConfirmation: false,
+                status: "done",
+                title: "клиент",
+                type: "income"
+              }
+            ];
+          }
+
+          return [
             {
-              amount: "38.00",
+              amount: null,
               createdAt: new Date("2026-05-18T10:00:00.000Z"),
-              currency: "EUR",
-              dueAt: null,
-              id: "expense_1",
+              currency: null,
+              dueAt: new Date("2026-05-18T12:00:00.000Z"),
+              id: "entry_1",
               needsConfirmation: false,
-              status: "done",
-              title: "продукты",
-              type: "expense"
-            },
-            {
-              amount: "1200.00",
-              createdAt: new Date("2026-05-18T11:00:00.000Z"),
-              currency: "EUR",
-              dueAt: null,
-              id: "income_1",
-              needsConfirmation: false,
-              status: "done",
-              title: "клиент",
-              type: "income"
+              status: "scheduled",
+              title: "позвонить врачу",
+              type: "reminder"
             }
           ];
         }
-
-        return [
-          {
-            amount: null,
-            createdAt: new Date("2026-05-18T10:00:00.000Z"),
-            currency: null,
-            dueAt: new Date("2026-05-18T12:00:00.000Z"),
-            id: "entry_1",
-            needsConfirmation: false,
-            status: "scheduled",
-            title: "позвонить врачу",
-            type: "reminder"
-          }
-        ];
       }
-    }
+    },
+    findManyCalls
   };
 }
 
 describe("PrismaEntriesReadRepository", () => {
   it("lists entries for a Telegram user", async () => {
-    const repository = new PrismaEntriesReadRepository(createDatabase());
+    const fake = createDatabase();
+    const repository = new PrismaEntriesReadRepository(fake.database);
 
     await expect(
       repository.listEntries({
@@ -84,8 +92,28 @@ describe("PrismaEntriesReadRepository", () => {
     ]);
   });
 
+  it("lists entries for a session user id without requiring Telegram", async () => {
+    const fake = createDatabase();
+    const repository = new PrismaEntriesReadRepository(fake.database);
+
+    await repository.listEntries({
+      limit: 50,
+      status: "scheduled",
+      type: "reminder",
+      userId: "user_1"
+    });
+
+    expect(fake.findManyCalls[0]).toMatchObject({
+      where: {
+        status: "scheduled",
+        type: "reminder",
+        userId: "user_1"
+      }
+    });
+  });
+
   it("summarizes monthly finance entries", async () => {
-    const repository = new PrismaEntriesReadRepository(createDatabase());
+    const repository = new PrismaEntriesReadRepository(createDatabase().database);
 
     await expect(
       repository.summarizeFinance({
@@ -126,7 +154,7 @@ describe("PrismaEntriesReadRepository", () => {
           title: "продукты",
           type: "expense"
         }
-      ])
+      ]).database
     );
 
     await expect(

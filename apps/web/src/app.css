@@ -117,7 +117,8 @@ h1 {
 
 .primary-link,
 .secondary-link,
-.logout-button {
+.logout-button,
+.settings-button {
   align-items: center;
   border-radius: 8px;
   display: inline-flex;
@@ -231,6 +232,14 @@ h1 {
   background: transparent;
   border: 1px solid #aebdae;
   color: #1c2423;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.settings-button {
+  background: #e7efe8;
+  border: 1px solid #bed1c8;
+  color: #1f5f45;
   cursor: pointer;
   min-height: 36px;
 }
@@ -465,32 +474,114 @@ h1 {
   padding: 4px 8px;
 }
 
+.settings-backdrop {
+  align-items: center;
+  background: rgb(28 36 35 / 42%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 18px;
+  position: fixed;
+  z-index: 20;
+}
+
 .settings-panel {
   background: #fffdf8;
   border: 1px solid #d9cfbb;
   border-radius: 8px;
-  padding: 16px;
-}
-
-.settings-panel dl {
+  box-shadow: 0 24px 80px rgb(28 36 35 / 22%);
   display: grid;
-  gap: 14px;
-  margin: 14px 0 0;
+  gap: 18px;
+  max-width: 520px;
+  padding: 18px;
+  width: min(100%, 520px);
 }
 
-.settings-panel div {
+.settings-header {
+  align-items: start;
   display: flex;
+  gap: 16px;
   justify-content: space-between;
 }
 
-.settings-panel dt {
-  color: #68736e;
-  font-weight: 700;
+.settings-header h2 {
+  font-size: 1.35rem;
+  font-weight: 850;
+  line-height: 1.1;
+  margin-top: 4px;
 }
 
-.settings-panel dd {
+.settings-close,
+.auth-link-row a,
+.auth-link-row button {
+  align-items: center;
+  background: #1c2423;
+  border: 1px solid #1c2423;
+  border-radius: 6px;
+  color: #fffdf8;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.78rem;
   font-weight: 850;
-  margin: 0;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  text-decoration: none;
+}
+
+.auth-link-row button:disabled {
+  background: #e4dfd1;
+  border-color: #d1c6b1;
+  color: #766f62;
+  cursor: not-allowed;
+}
+
+.auth-link-list {
+  border: 1px solid #e7dfd0;
+  border-radius: 8px;
+  display: grid;
+  overflow: hidden;
+}
+
+.auth-link-row {
+  align-items: center;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 78px;
+  padding: 14px;
+}
+
+.auth-link-row + .auth-link-row {
+  border-top: 1px solid #e7dfd0;
+}
+
+.auth-link-row > div {
+  display: grid;
+  gap: 5px;
+}
+
+.auth-link-row > div:last-child {
+  align-items: end;
+  justify-items: end;
+}
+
+.auth-link-row strong {
+  font-size: 0.98rem;
+}
+
+.auth-link-row span {
+  color: #68736e;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.auth-link-row .is-linked {
+  color: #1f7b55;
+}
+
+.auth-link-row .is-muted {
+  color: #766f62;
 }
 
 @media (max-width: 560px) {
@@ -550,5 +641,28 @@ h1 {
   .primary-link,
   .secondary-link {
     width: 100%;
+  }
+
+  .settings-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .settings-panel {
+    border-radius: 8px 8px 0 0;
+    border-width: 1px 0 0;
+    max-height: 88vh;
+    overflow: auto;
+    width: 100%;
+  }
+
+  .auth-link-row {
+    align-items: start;
+    grid-template-columns: 1fr;
+  }
+
+  .auth-link-row > div:last-child {
+    align-items: start;
+    justify-items: start;
   }
 }

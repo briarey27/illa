@@ -6,11 +6,23 @@ import { buildApp } from "../app.js";
 
 type AuthUser = {
   firstName: string | null;
+  id: string;
+  telegramId: string | null;
+};
+
+type TelegramAuthUserInput = {
+  firstName: string | null;
   telegramId: string;
 };
 
+type AuthIdentitySummary = {
+  provider: string;
+  providerUserId: string;
+};
+
 type AuthRepository = {
-  upsertTelegramUser(input: AuthUser): Promise<AuthUser>;
+  upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser>;
+  listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]>;
 };
 
 const botToken = "123456:telegram-bot-token";
@@ -41,15 +53,26 @@ function createAuthPayload(overrides: Record<string, string> = {}) {
 
 function createAuthRepository(): {
   repository: AuthRepository;
-  upserts: AuthUser[];
+  upserts: TelegramAuthUserInput[];
 } {
-  const upserts: AuthUser[] = [];
+  const upserts: TelegramAuthUserInput[] = [];
 
   return {
     repository: {
       async upsertTelegramUser(input) {
         upserts.push(input);
-        return input;
+        return {
+          ...input,
+          id: "user_1"
+        };
+      },
+      async listAuthIdentities() {
+        return [
+          {
+            provider: "telegram",
+            providerUserId: "70001"
+          }
+        ];
       }
     },
     upserts
@@ -77,8 +100,15 @@ describe("Telegram auth API", () => {
     expect(response.json()).toEqual({
       user: {
         firstName: "Slava",
+        id: "user_1",
         telegramId: "70001"
-      }
+      },
+      authIdentities: [
+        {
+          provider: "telegram",
+          providerUserId: "70001"
+        }
+      ]
     });
     expect(auth.upserts).toEqual([
       {
@@ -174,8 +204,15 @@ describe("Telegram auth API", () => {
     expect(meResponse.json()).toEqual({
       user: {
         firstName: "Slava",
+        id: "user_1",
         telegramId: "70001"
-      }
+      },
+      authIdentities: [
+        {
+          provider: "telegram",
+          providerUserId: "70001"
+        }
+      ]
     });
 
     const logoutResponse = await app.inject({

@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export type SessionUser = {
   firstName: string | null;
-  telegramId: string;
+  id: string;
+  telegramId: string | null;
 };
 
 export type SessionPayload = {
@@ -116,7 +117,8 @@ function decodePayload(value: string): SessionPayload | null {
       !decoded ||
       typeof decoded.expiresAt !== "number" ||
       typeof decoded.issuedAt !== "number" ||
-      typeof decoded.user?.telegramId !== "string"
+      typeof decoded.user?.id !== "string" ||
+      (typeof decoded.user.telegramId !== "string" && decoded.user.telegramId !== null)
     ) {
       return null;
     }

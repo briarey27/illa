@@ -18,9 +18,10 @@ type DatabaseEntryRecord = Omit<ReadEntryRecord, "amount"> & {
 
 type EntryFindManyArgs = {
   where: {
-    user: {
+    user?: {
       telegramId: string;
     };
+    userId?: string;
     type?: EntryType | { in: EntryType[] };
     status?: EntryStatus;
     createdAt?: {
@@ -52,16 +53,18 @@ export type EntriesReadDatabaseClient = {
 };
 
 export type ListEntriesInput = {
-  telegramId: string;
+  telegramId?: string;
   type?: EntryType;
   status?: EntryStatus;
   limit: number;
+  userId?: string;
 };
 
 export type FinanceSummaryInput = {
-  telegramId: string;
   from: Date;
+  telegramId?: string;
   to: Date;
+  userId?: string;
 };
 
 export type FinanceSummary = {
@@ -81,9 +84,7 @@ export class PrismaEntriesReadRepository {
       where: {
         status: input.status,
         type: input.type,
-        user: {
-          telegramId: input.telegramId
-        }
+        ...createOwnerWhere(input)
       },
       orderBy: {
         createdAt: "desc"
@@ -105,9 +106,7 @@ export class PrismaEntriesReadRepository {
         type: {
           in: ["expense", "income"]
         },
-        user: {
-          telegramId: input.telegramId
-        }
+        ...createOwnerWhere(input)
       },
       orderBy: {
         createdAt: "desc"
@@ -140,6 +139,27 @@ export class PrismaEntriesReadRepository {
       net: formatMoney(income - expense)
     };
   }
+}
+
+function createOwnerWhere(input: {
+  telegramId?: string;
+  userId?: string;
+}): Pick<EntryFindManyArgs["where"], "user" | "userId"> {
+  if (input.userId) {
+    return {
+      userId: input.userId
+    };
+  }
+
+  if (input.telegramId) {
+    return {
+      user: {
+        telegramId: input.telegramId
+      }
+    };
+  }
+
+  throw new Error("Either userId or telegramId is required");
 }
 
 function normalizeEntry(entry: DatabaseEntryRecord): ReadEntryRecord {

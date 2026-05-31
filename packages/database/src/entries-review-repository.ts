@@ -37,7 +37,8 @@ export type EntryReviewResolutionPatch = EntryCreateInput & {
 
 export type FindEntryForReviewInput = {
   entryId: string;
-  telegramId: string;
+  telegramId?: string;
+  userId?: string;
 };
 
 export type ResolveEntryReviewInput = FindEntryForReviewInput & {
@@ -67,9 +68,10 @@ type ReviewEntryRecord = Omit<EntryReviewSource, "amount" | "rawText" | "transcr
 
 type EntryWhereOwnedArgs = {
   id: string;
-  user: {
+  user?: {
     telegramId: string;
   };
+  userId?: string;
 };
 
 type EntryFindFirstArgs = {
@@ -171,12 +173,23 @@ export class PrismaEntriesReviewRepository {
 }
 
 function createOwnedEntryWhere(input: FindEntryForReviewInput): EntryWhereOwnedArgs {
-  return {
-    id: input.entryId,
-    user: {
-      telegramId: input.telegramId
-    }
-  };
+  if (input.userId) {
+    return {
+      id: input.entryId,
+      userId: input.userId
+    };
+  }
+
+  if (input.telegramId) {
+    return {
+      id: input.entryId,
+      user: {
+        telegramId: input.telegramId
+      }
+    };
+  }
+
+  throw new Error("Either userId or telegramId is required");
 }
 
 function selectReviewEntryFields() {

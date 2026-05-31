@@ -24,9 +24,10 @@ type CorrectionEntryRecord = {
 type EntryFindFirstArgs = {
   where: {
     id: string;
-    user: {
+    user?: {
       telegramId: string;
     };
+    userId?: string;
   };
   select: {
     id: true;
@@ -50,9 +51,10 @@ type EntryUpdateArgs = {
 type EntryDeleteManyArgs = {
   where: {
     id: string;
-    user: {
+    user?: {
       telegramId: string;
     };
+    userId?: string;
   };
 };
 
@@ -88,12 +90,14 @@ export type UpdateEntryCorrectionInput = {
   correctionText: string;
   entryId: string;
   patch: EntryPatchInput;
-  telegramId: string;
+  telegramId?: string;
+  userId?: string;
 };
 
 export type DeleteEntryInput = {
   entryId: string;
-  telegramId: string;
+  telegramId?: string;
+  userId?: string;
 };
 
 export type EntryCorrectionSnapshot = {
@@ -118,12 +122,7 @@ export class PrismaEntriesCorrectionRepository {
   async deleteEntry(input: DeleteEntryInput): Promise<boolean> {
     return this.database.$transaction(async (transaction) => {
       const result = await transaction.entry.deleteMany({
-        where: {
-          id: input.entryId,
-          user: {
-            telegramId: input.telegramId
-          }
-        }
+        where: createOwnedEntryWhere(input)
       });
 
       return result.count > 0;
@@ -135,12 +134,7 @@ export class PrismaEntriesCorrectionRepository {
   ): Promise<UpdateEntryCorrectionResult> {
     return this.database.$transaction(async (transaction) => {
       const existingEntry = await transaction.entry.findFirst({
-        where: {
-          id: input.entryId,
-          user: {
-            telegramId: input.telegramId
-          }
-        },
+        where: createOwnedEntryWhere(input),
         select: selectCorrectionEntryFields()
       });
 
@@ -175,6 +169,30 @@ export class PrismaEntriesCorrectionRepository {
       };
     });
   }
+}
+
+function createOwnedEntryWhere(input: {
+  entryId: string;
+  telegramId?: string;
+  userId?: string;
+}): EntryFindFirstArgs["where"] {
+  if (input.userId) {
+    return {
+      id: input.entryId,
+      userId: input.userId
+    };
+  }
+
+  if (input.telegramId) {
+    return {
+      id: input.entryId,
+      user: {
+        telegramId: input.telegramId
+      }
+    };
+  }
+
+  throw new Error("Either userId or telegramId is required");
 }
 
 function selectCorrectionEntryFields(): EntryFindFirstArgs["select"] {

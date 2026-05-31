@@ -14,13 +14,21 @@ export type TelegramAuthPayload = {
   username?: string;
 };
 
-export type AuthUser = {
+export type TelegramAuthUserInput = {
   firstName: string | null;
   telegramId: string;
 };
 
+export type AuthIdentitySummary = {
+  provider: string;
+  providerUserId: string;
+};
+
+export type AuthUser = SessionUser;
+
 export type AuthRepository = {
-  upsertTelegramUser(input: AuthUser): Promise<AuthUser>;
+  listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]>;
+  upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser>;
 };
 
 export type AuthRoutesOptions = {
@@ -56,10 +64,12 @@ export async function registerAuthRoutes(
       }
 
       const user = await options.repository.upsertTelegramUser(verified.user);
+      const authIdentities = await options.repository.listAuthIdentities(user.id);
 
       return reply
         .header("set-cookie", options.sessionManager.createCookie(user))
         .send({
+          authIdentities,
           user
         });
     }
@@ -74,7 +84,10 @@ export async function registerAuthRoutes(
       });
     }
 
+    const authIdentities = await options.repository.listAuthIdentities(user.id);
+
     return {
+      authIdentities,
       user
     };
   });
@@ -99,7 +112,7 @@ export function verifyTelegramAuthPayload(
 ):
   | {
       ok: true;
-      user: SessionUser;
+      user: TelegramAuthUserInput;
     }
   | {
       ok: false;

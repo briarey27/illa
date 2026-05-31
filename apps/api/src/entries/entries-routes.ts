@@ -32,16 +32,18 @@ export type FinanceSummary = {
 };
 
 export type ListEntriesInput = {
-  telegramId: string;
+  telegramId?: string;
   type?: EntryType;
   status?: EntryStatus;
   limit: number;
+  userId?: string;
 };
 
 export type FinanceSummaryInput = {
-  telegramId: string;
   from: Date;
+  telegramId?: string;
   to: Date;
+  userId?: string;
 };
 
 export type EntriesReadRepository = {
@@ -68,7 +70,8 @@ export type UpdateEntryInput = {
   correctionText: string;
   entryId: string;
   patch: EntryPatch;
-  telegramId: string;
+  telegramId?: string;
+  userId?: string;
 };
 
 export type UpdateEntryResult = {
@@ -82,7 +85,8 @@ export type UpdateEntryResult = {
 export type EntriesWriteRepository = {
   deleteEntry(input: {
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }): Promise<boolean>;
   updateEntry(input: UpdateEntryInput): Promise<UpdateEntryResult>;
 };
@@ -131,15 +135,15 @@ export async function registerEntriesRoutes(
   options: EntriesRoutesOptions
 ): Promise<void> {
   app.get<{ Querystring: EntriesQuery }>("/api/entries", async (request, reply) => {
-    const telegramId = requireTelegramId(
+    const owner = requireEntryOwner(
       request.query.telegramId,
       request,
       reply,
       options
     );
 
-    if (!telegramId.ok) {
-      return telegramId.response;
+    if (!owner.ok) {
+      return owner.response;
     }
 
     const type = parseOptionalEnum(request.query.type, entryTypes);
@@ -147,8 +151,8 @@ export async function registerEntriesRoutes(
     const entries = await options.readRepository.listEntries({
       limit: 50,
       status,
-      telegramId: telegramId.value,
-      type
+      type,
+      ...owner.value
     });
 
     return {
@@ -159,22 +163,22 @@ export async function registerEntriesRoutes(
   app.get<{ Querystring: FinanceSummaryQuery }>(
     "/api/finance/summary",
     async (request, reply) => {
-      const telegramId = requireTelegramId(
+      const owner = requireEntryOwner(
         request.query.telegramId,
         request,
         reply,
         options
       );
 
-      if (!telegramId.ok) {
-        return telegramId.response;
+      if (!owner.ok) {
+        return owner.response;
       }
 
       const period = parseMonth(request.query.month);
       const summary = await options.readRepository.summarizeFinance({
         from: period.from,
-        telegramId: telegramId.value,
-        to: period.to
+        to: period.to,
+        ...owner.value
       });
 
       return {
@@ -192,15 +196,15 @@ export async function registerEntriesRoutes(
     Params: EntryParams;
     Querystring: EntryPatchQuery;
   }>("/api/entries/:id", async (request, reply) => {
-    const telegramId = requireTelegramId(
+    const owner = requireEntryOwner(
       request.query.telegramId,
       request,
       reply,
       options
     );
 
-    if (!telegramId.ok) {
-      return telegramId.response;
+    if (!owner.ok) {
+      return owner.response;
     }
 
     const patch = createEntryPatch(request.body);
@@ -215,7 +219,7 @@ export async function registerEntriesRoutes(
       correctionText: request.body.correctionText ?? "manual edit",
       entryId: request.params.id,
       patch,
-      telegramId: telegramId.value
+      ...owner.value
     });
 
     if (!result) {
@@ -236,15 +240,15 @@ export async function registerEntriesRoutes(
     Params: EntryParams;
     Querystring: EntryPatchQuery;
   }>("/api/entries/:id/resolve", async (request, reply) => {
-    const telegramId = requireTelegramId(
+    const owner = requireEntryOwner(
       request.query.telegramId,
       request,
       reply,
       options
     );
 
-    if (!telegramId.ok) {
-      return telegramId.response;
+    if (!owner.ok) {
+      return owner.response;
     }
 
     const targetType = parseOptionalEnum(
@@ -267,7 +271,7 @@ export async function registerEntriesRoutes(
     const result = await options.reviewResolver.resolveEntry({
       entryId: request.params.id,
       targetType,
-      telegramId: telegramId.value
+      ...owner.value
     });
 
     if (!result) {
@@ -288,20 +292,20 @@ export async function registerEntriesRoutes(
     Params: EntryParams;
     Querystring: EntryPatchQuery;
   }>("/api/entries/:id", async (request, reply) => {
-    const telegramId = requireTelegramId(
+    const owner = requireEntryOwner(
       request.query.telegramId,
       request,
       reply,
       options
     );
 
-    if (!telegramId.ok) {
-      return telegramId.response;
+    if (!owner.ok) {
+      return owner.response;
     }
 
     const deleted = await options.writeRepository.deleteEntry({
       entryId: request.params.id,
-      telegramId: telegramId.value
+      ...owner.value
     });
 
     if (!deleted) {
@@ -322,20 +326,27 @@ function serializeEntry(entry: EntryListItem) {
   };
 }
 
-function requireTelegramId(
+type EntryOwner = {
+  telegramId?: string;
+  userId?: string;
+};
+
+function requireEntryOwner(
   telegramId: string | undefined,
   request: FastifyRequest,
   reply: FastifyReply,
   options: EntriesRoutesOptions
 ):
-  | { ok: true; value: string }
+  | { ok: true; value: EntryOwner }
   | { ok: false; response: ReturnType<FastifyReply["send"]> } {
   const sessionUser = options.getSessionUser?.(request);
 
   if (sessionUser) {
     return {
       ok: true,
-      value: sessionUser.telegramId
+      value: {
+        userId: sessionUser.id
+      }
     };
   }
 
@@ -359,7 +370,9 @@ function requireTelegramId(
 
   return {
     ok: true,
-    value: telegramId
+    value: {
+      telegramId
+    }
   };
 }
 

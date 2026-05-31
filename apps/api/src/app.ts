@@ -15,8 +15,10 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 
 import {
   registerAuthRoutes,
+  type AuthIdentitySummary,
   type AuthRepository,
-  type AuthUser
+  type AuthUser,
+  type TelegramAuthUserInput
 } from "./auth/telegram-auth.js";
 import { createSessionManager, type SessionManager } from "./auth/session.js";
 import {
@@ -117,7 +119,8 @@ class LazyPrismaEntriesReviewRepository implements EntriesReviewRepository {
 
   async findEntryForReview(input: {
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }) {
     return this.getRepository().then((repository) =>
       repository.findEntryForReview(input)
@@ -178,12 +181,24 @@ class LazyPrismaUserDeletionService {
 class LazyPrismaAuthRepository implements AuthRepository {
   private repository: PrismaAuthRepository | null = null;
 
-  async upsertTelegramUser(input: AuthUser): Promise<AuthUser> {
+  async listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]> {
+    return this.getRepository().then((repository) =>
+      repository.listAuthIdentities(userId)
+    );
+  }
+
+  async upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser> {
+    return this.getRepository().then((repository) =>
+      repository.upsertTelegramUser(input)
+    );
+  }
+
+  private async getRepository(): Promise<PrismaAuthRepository> {
     if (!this.repository) {
       this.repository = new PrismaAuthRepository(await getPrismaClient());
     }
 
-    return this.repository.upsertTelegramUser(input);
+    return this.repository;
   }
 }
 

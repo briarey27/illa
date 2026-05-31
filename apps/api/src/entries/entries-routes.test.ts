@@ -39,7 +39,8 @@ function createRepositories(): {
   writeRepository: EntriesWriteRepository;
   updates: Array<{
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
     patch: {
       needsConfirmation?: boolean;
       status?: "open" | "done" | "scheduled" | "archived";
@@ -49,21 +50,25 @@ function createRepositories(): {
   }>;
   deletions: Array<{
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }>;
   resolutions: Array<{
     entryId: string;
     targetType: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }>;
 } {
   const deletions: Array<{
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }> = [];
   const updates: Array<{
     entryId: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
     patch: {
       needsConfirmation?: boolean;
       status?: "open" | "done" | "scheduled" | "archived";
@@ -74,17 +79,18 @@ function createRepositories(): {
   const resolutions: Array<{
     entryId: string;
     targetType: string;
-    telegramId: string;
+    telegramId?: string;
+    userId?: string;
   }> = [];
 
   const readRepository = {
     async listEntries(input) {
-      expect(input).toEqual({
+      expect(input).toMatchObject({
         limit: 50,
         status: "scheduled",
-        telegramId: "70001",
         type: "reminder"
       });
+      expect(input.telegramId ?? input.userId).toBeTruthy();
 
       return [
         {
@@ -101,11 +107,11 @@ function createRepositories(): {
       ];
     },
     async summarizeFinance(input) {
-      expect(input).toEqual({
+      expect(input).toMatchObject({
         from: new Date("2026-05-01T00:00:00.000Z"),
-        telegramId: "70001",
         to: new Date("2026-06-01T00:00:00.000Z")
       });
+      expect(input.telegramId ?? input.userId).toBeTruthy();
 
       return {
         currency: "EUR",
@@ -126,7 +132,7 @@ function createRepositories(): {
       updates.push({
         entryId: input.entryId,
         patch: input.patch,
-        telegramId: input.telegramId
+        ...createOwnerSnapshot(input)
       });
 
       if (input.entryId === "foreign_entry") {
@@ -201,6 +207,19 @@ function createRepositories(): {
     updates,
     writeRepository
   };
+}
+
+function createOwnerSnapshot(input: {
+  telegramId?: string;
+  userId?: string;
+}): { telegramId?: string; userId?: string } {
+  return input.userId
+    ? {
+        userId: input.userId
+      }
+    : {
+        telegramId: input.telegramId
+      };
 }
 
 describe("entries API", () => {
@@ -288,8 +307,19 @@ describe("entries API", () => {
     const app = buildApp({
       auth: {
         repository: {
+          async listAuthIdentities() {
+            return [
+              {
+                provider: "telegram",
+                providerUserId: "70001"
+              }
+            ];
+          },
           async upsertTelegramUser(input) {
-            return input;
+            return {
+              ...input,
+              id: "user_1"
+            };
           }
         },
         sessionSecret,
@@ -341,8 +371,19 @@ describe("entries API", () => {
     const app = buildApp({
       auth: {
         repository: {
+          async listAuthIdentities() {
+            return [
+              {
+                provider: "telegram",
+                providerUserId: "70001"
+              }
+            ];
+          },
           async upsertTelegramUser(input) {
-            return input;
+            return {
+              ...input,
+              id: "user_1"
+            };
           }
         },
         sessionSecret,

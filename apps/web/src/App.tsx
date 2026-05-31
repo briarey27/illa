@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import "./app.css";
 import { resolveApiBaseUrl } from "./config";
@@ -18,11 +18,23 @@ import {
 } from "./dashboard-data";
 
 type SessionUser = {
+  authIdentities: AuthIdentitySummary[];
   firstName: string | null;
-  telegramId: string;
+  id: string;
+  telegramId: string | null;
+};
+
+type AuthIdentitySummary = {
+  provider: string;
+  providerUserId: string;
 };
 
 type TelegramLoginPayload = Record<string, number | string | undefined>;
+
+type AuthSessionPayload = {
+  authIdentities?: AuthIdentitySummary[];
+  user: Omit<SessionUser, "authIdentities">;
+};
 
 type AppProps = {
   initialPath?: string;
@@ -37,7 +49,14 @@ export function App(props: AppProps) {
         <DashboardApp
           mockMode
           sessionUser={{
+            authIdentities: [
+              {
+                provider: "telegram",
+                providerUserId: "70001"
+              }
+            ],
             firstName: "Slava",
+            id: "user_demo",
             telegramId: "70001"
           }}
         />
@@ -113,8 +132,8 @@ function DashboardAuthGate() {
         return;
       }
 
-      const payload = (await response.json()) as { user: SessionUser };
-      setSessionUser(payload.user);
+      const payload = (await response.json()) as AuthSessionPayload;
+      setSessionUser(createSessionUser(payload));
       setStatus("authenticated");
     }
 
@@ -167,8 +186,8 @@ function LoginPanel(props: { onAuthenticated: (user: SessionUser) => void }) {
       });
 
       if (response.ok) {
-        const payload = (await response.json()) as { user: SessionUser };
-        onAuthenticated(payload.user);
+        const payload = (await response.json()) as AuthSessionPayload;
+        onAuthenticated(createSessionUser(payload));
         return;
       }
 
@@ -211,12 +230,16 @@ function LoginPanel(props: { onAuthenticated: (user: SessionUser) => void }) {
 }
 
 export function DashboardApp(props: {
+  initialSettingsOpen?: boolean;
   mockMode?: boolean;
   sessionUser: SessionUser;
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("all");
   const [entries, setEntries] = useState<Entry[]>(demoEntries);
   const [finance, setFinance] = useState<FinanceSummary>(demoFinance);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(
+    Boolean(props.initialSettingsOpen)
+  );
   const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
   useEffect(() => {
@@ -266,8 +289,17 @@ export function DashboardApp(props: {
         <div className="app-header-controls">
           <div className="sync-pill">
             {props.mockMode ? "Dev mock · " : ""}
-            {props.sessionUser.firstName ?? props.sessionUser.telegramId}
+            {getUserDisplayName(props.sessionUser)}
           </div>
+          <button
+            aria-expanded={isSettingsOpen}
+            aria-haspopup="dialog"
+            className="settings-button"
+            onClick={() => setIsSettingsOpen(true)}
+            type="button"
+          >
+            Settings
+          </button>
           {!props.mockMode && (
             <button
               className="logout-button"
@@ -279,6 +311,11 @@ export function DashboardApp(props: {
           )}
         </div>
       </header>
+      <SettingsOverlay
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        sessionUser={props.sessionUser}
+      />
 
       <nav className="tabs" aria-label="Web App sections">
         {tabs.map((tab) => (
@@ -378,6 +415,103 @@ function Metric(props: { label: string; value: string }) {
     <article className="metric">
       <p>{props.label}</p>
       <strong>{props.value}</strong>
+    </article>
+  );
+}
+
+function SettingsOverlay(props: {
+  isOpen: boolean;
+  onClose: () => void;
+  sessionUser: SessionUser;
+}) {
+  if (!props.isOpen) {
+    return null;
+  }
+
+  const providers = new Set(
+    props.sessionUser.authIdentities.map((identity) => identity.provider)
+  );
+
+  return (
+    <div className="settings-backdrop" onClick={props.onClose}>
+      <section
+        aria-label="Settings"
+        aria-modal="true"
+        className="settings-panel"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+      >
+        <header className="settings-header">
+          <div>
+            <p className="eyebrow">Settings</p>
+            <h2>Authentication links</h2>
+          </div>
+          <button
+            className="settings-close"
+            onClick={props.onClose}
+            type="button"
+          >
+            Close
+          </button>
+        </header>
+
+        <div className="auth-link-list">
+          <AuthLinkRow
+            action={
+              props.sessionUser.telegramId ? (
+                <a href="https://t.me/nuqora_bot">Open bot</a>
+              ) : (
+                <a href="https://t.me/nuqora_bot">Connect</a>
+              )
+            }
+            label="Telegram"
+            meta={props.sessionUser.telegramId ?? "Not linked"}
+            status={providers.has("telegram") ? "Connected" : "Not connected"}
+          />
+          <AuthLinkRow
+            action={
+              <button disabled type="button">
+                Connect
+              </button>
+            }
+            label="Google"
+            meta="google.com"
+            status={providers.has("google") ? "Connected" : "Not connected"}
+          />
+          <AuthLinkRow
+            action={
+              <button disabled type="button">
+                Add
+              </button>
+            }
+            label="Passkey"
+            meta="Device unlock"
+            status={providers.has("passkey") ? "Connected" : "Not connected"}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AuthLinkRow(props: {
+  action: ReactNode;
+  label: string;
+  meta: string;
+  status: "Connected" | "Not connected";
+}) {
+  return (
+    <article className="auth-link-row">
+      <div>
+        <strong>{props.label}</strong>
+        <span>{props.meta}</span>
+      </div>
+      <div>
+        <span className={props.status === "Connected" ? "is-linked" : "is-muted"}>
+          {props.status}
+        </span>
+        {props.action}
+      </div>
     </article>
   );
 }
@@ -652,6 +786,17 @@ async function logout(apiBaseUrl: string): Promise<void> {
     method: "POST"
   });
   window.location.href = "/app";
+}
+
+function createSessionUser(payload: AuthSessionPayload): SessionUser {
+  return {
+    ...payload.user,
+    authIdentities: payload.authIdentities ?? []
+  };
+}
+
+function getUserDisplayName(user: SessionUser): string {
+  return user.firstName ?? user.telegramId ?? "Nuqora user";
 }
 
 function getCurrentPath(): string {
