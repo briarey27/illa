@@ -131,4 +131,70 @@ describe("OpenAITelegramVoiceTranscriptionService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(transcriptionCreate).not.toHaveBeenCalled();
   });
+
+  it("passes Telegram video note mp4 downloads to OpenAI without converting media", async () => {
+    const downloadedVideo = new ArrayBuffer(4);
+
+    new Uint8Array(downloadedVideo).set([5, 6, 7, 8]);
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          ok: true,
+          result: {
+            file_path: "video_notes/file_456.mp4",
+            file_size: 4
+          }
+        })
+      )
+      .mockResolvedValueOnce({
+        arrayBuffer: async () => downloadedVideo,
+        headers: new Headers({
+          "content-type": "video/mp4"
+        }),
+        ok: true
+      } as Response);
+    const transcriptionCreate = vi.fn(async (input) => {
+      const file = input.file as { name?: string; type?: string };
+
+      expect(file.name).toBe("file_456.mp4");
+      expect(file.type).toBe("video/mp4");
+
+      return {
+        text: "Напомни завтра оплатить счёт"
+      };
+    });
+    const openAIClient = {
+      audio: {
+        transcriptions: {
+          create: transcriptionCreate
+        }
+      }
+    } satisfies OpenAIAudioTranscriptionClient;
+    const service = new OpenAITelegramVoiceTranscriptionService({
+      client: openAIClient,
+      fetch: fetchMock,
+      model: "gpt-4o-mini-transcribe",
+      telegramBotToken: "telegram-token"
+    });
+
+    await expect(
+      service.transcribeVoice({
+        durationSec: 9,
+        fileId: "video-note-file-id",
+        fileSizeBytes: 4,
+        mediaKind: "video_note"
+      })
+    ).resolves.toEqual({
+      text: "Напомни завтра оплатить счёт"
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://api.telegram.org/file/bottelegram-token/video_notes/file_456.mp4"
+    );
+    expect(transcriptionCreate).toHaveBeenCalledTimes(1);
+    expect(Array.from(new Uint8Array(downloadedVideo))).toEqual([0, 0, 0, 0]);
+  });
 });

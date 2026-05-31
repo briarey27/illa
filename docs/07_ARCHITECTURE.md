@@ -211,7 +211,7 @@ Telegram update
 POST /webhooks/telegram
   -> validate x-telegram-bot-api-secret-token
   -> ignore non-text updates with 202
-  -> idempotency key: telegram:{update_id}:{message_id}
+  -> claim idempotency key as in-progress: telegram:{update_id}:{message_id}
   -> classify text through IntakeClassifier interface
   -> persist User + RawMessage + Entries through IntakePersistence interface
   -> send Telegram confirmation message
@@ -221,7 +221,8 @@ MVP ограничения текущего шага:
 
 ```text
 - processing is fire-and-forget by default, tests can await it explicitly
-- idempotency store is in-memory; database unique constraints still protect RawMessage duplicates
+- idempotency store is in-memory and claims duplicate updates before async processing
+- database unique constraints still protect RawMessage duplicates across process restarts/instances
 - classifier uses OpenAI Responses API strict structured output when OPENAI_API_KEY is configured; intake contract schema_version is 1.1
 - watchlist is currently the broad MVP bucket for content and places to consume later: books, articles, movies, series, videos, podcasts, restaurants, museums
 - item metadata is strict but no longer empty: content_type, list_name, quantity, original_title are preserved through parser normalization and persisted into Entry.metadata
@@ -237,13 +238,13 @@ MVP ограничения текущего шага:
 
 ```text
 POST /webhooks/telegram
-  -> accepts Telegram text and voice messages
-  -> voice messages are limited before transcription: 120 seconds and 20 MB
+  -> accepts Telegram text, voice, and video note messages
+  -> voice/video note messages are limited before transcription: 120 seconds and 20 MB
   -> voice transcription is isolated behind VoiceTranscriptionService
   -> default adapter uses Telegram getFile + temporary in-memory download
-  -> default adapter transcribes with OpenAI audio.transcriptions
+  -> default adapter transcribes voice OGG and video note MP4 with OpenAI audio.transcriptions
   -> RawMessage stores transcript metadata: inputType=voice, transcribedText, voiceDurationSec
-  -> raw audio is not persisted; downloaded bytes are discarded after transcription
+  -> raw audio/video is not persisted; downloaded bytes are discarded after transcription
 ```
 
 Текущий Task 06 implementation:

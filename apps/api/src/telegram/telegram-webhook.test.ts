@@ -120,6 +120,40 @@ function createTelegramVoiceUpdate(overrides: Partial<NonNullable<TelegramUpdate
   };
 }
 
+function createTelegramVideoNoteUpdate(
+  overrides: Partial<{
+    duration: number;
+    file_id: string;
+    file_size: number;
+    file_unique_id: string;
+    length: number;
+  }> = {}
+): TelegramUpdate {
+  return {
+    update_id: 1004,
+    message: {
+      message_id: 504,
+      chat: {
+        id: 90001,
+        type: "private"
+      },
+      from: {
+        id: 70001,
+        first_name: "Slava",
+        language_code: "ru"
+      },
+      video_note: {
+        duration: 9,
+        file_id: "video-note-file-id",
+        file_unique_id: "video-note-file-unique-id",
+        file_size: 256_000,
+        length: 384,
+        ...overrides
+      }
+    }
+  };
+}
+
 function createTestDependencies(): {
   classifier: IntakeClassifier;
   classifierOutput: IntakeOutput;
@@ -137,7 +171,12 @@ function createTestDependencies(): {
   telegramClient: TelegramClient;
   sentMessages: Array<{ chatId: number | string; text: string }>;
   transcriber: VoiceTranscriptionService;
-  transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }>;
+  transcriptions: Array<{
+    durationSec: number;
+    fileId: string;
+    fileSizeBytes: number | null;
+    mediaKind?: "voice" | "video_note";
+  }>;
   usageReservations: Array<{
     messageCount: number;
     userTelegramId: string;
@@ -157,7 +196,12 @@ function createTestDependencies(): {
     userTelegramId: string;
   }> = [];
   const sentMessages: Array<{ chatId: number | string; text: string }> = [];
-  const transcriptions: Array<{ fileId: string; durationSec: number; fileSizeBytes: number | null }> = [];
+  const transcriptions: Array<{
+    durationSec: number;
+    fileId: string;
+    fileSizeBytes: number | null;
+    mediaKind?: "voice" | "video_note";
+  }> = [];
   const deletedTelegramIds: string[] = [];
   const rateChecks: Array<{ key: string }> = [];
   const usageReservations: Array<{
@@ -615,6 +659,48 @@ describe("POST /webhooks/telegram", () => {
     await app.close();
   });
 
+  it("does not process the same update twice when duplicate webhook requests run concurrently", async () => {
+    const dependencies = createTestDependencies();
+    const idempotencyStore = new InMemoryIdempotencyStore();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore,
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+    const request = {
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVoiceUpdate()
+    } as const;
+
+    const [firstResponse, secondResponse] = await Promise.all([
+      app.inject(request),
+      app.inject(request)
+    ]);
+
+    expect(firstResponse.statusCode).toBe(202);
+    expect(secondResponse.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toHaveLength(1);
+    expect(dependencies.classifier.classify).toHaveBeenCalledTimes(1);
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.sentMessages).toHaveLength(1);
+
+    await app.close();
+  });
+
   it("acknowledges non-text updates without processing", async () => {
     const dependencies = createTestDependencies();
     const app = buildApp({
@@ -928,7 +1014,8 @@ describe("POST /webhooks/telegram", () => {
       {
         durationSec: 12,
         fileId: "voice-file-id",
-        fileSizeBytes: 128_000
+        fileSizeBytes: 128_000,
+        mediaKind: "voice"
       }
     ]);
     expect(dependencies.classifier.classify).toHaveBeenCalledWith({
@@ -970,6 +1057,75 @@ describe("POST /webhooks/telegram", () => {
         audioSeconds: null,
         operation: "classify",
         userTelegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("transcribes video note updates through the same intake pipeline without storing media", async () => {
+    const dependencies = createTestDependencies();
+    const app = buildApp({
+      telegram: {
+        awaitProcessing: true,
+        dependencies: {
+          classifier: dependencies.classifier,
+          correctionService: dependencies.correctionService,
+          idempotencyStore: new InMemoryIdempotencyStore(),
+          persistence: dependencies.persistence,
+          transcriber: dependencies.transcriber,
+          telegramClient: dependencies.telegramClient,
+          usageTracker: dependencies.usageTracker
+        },
+        secretToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/webhooks/telegram",
+      headers: {
+        "x-telegram-bot-api-secret-token": secretToken
+      },
+      payload: createTelegramVideoNoteUpdate()
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(dependencies.transcriptions).toEqual([
+      {
+        durationSec: 9,
+        fileId: "video-note-file-id",
+        fileSizeBytes: 256_000,
+        mediaKind: "video_note"
+      }
+    ]);
+    expect(dependencies.classifier.classify).toHaveBeenCalledWith({
+      text: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу",
+      userTelegramId: "70001",
+      language: "ru",
+      timezone: "Europe/Amsterdam",
+      defaultCurrency: "EUR"
+    });
+    expect(dependencies.persistedInputs).toHaveLength(1);
+    expect(dependencies.persistedInputs[0]).toMatchObject({
+      rawMessage: {
+        inputType: "voice",
+        rawText: null,
+        transcribedText: "Потратил 38 евро на продукты, завтра в 11 позвонить врачу",
+        voiceDurationSec: 9
+      }
+    });
+    expect(dependencies.sentMessages).toEqual([
+      {
+        chatId: 90001,
+        text: "Сохранил записей: 2."
+      }
+    ]);
+    expect(dependencies.usageReservations).toEqual([
+      {
+        messageCount: 1,
+        userTelegramId: "70001",
+        voiceSeconds: 9
       }
     ]);
 

@@ -55,10 +55,10 @@ LOG_LEVEL=info
 
 Если `OPENAI_API_KEY` задан, Telegram text intake использует OpenAI Responses API
 со strict structured output schema из `contracts/intake-output.schema.json`.
-Telegram voice intake использует тот же `OPENAI_API_KEY`,
-`OPENAI_TRANSCRIBE_MODEL` и `TELEGRAM_BOT_TOKEN`: backend скачивает voice-файл
+Telegram voice/video note intake использует тот же `OPENAI_API_KEY`,
+`OPENAI_TRANSCRIBE_MODEL` и `TELEGRAM_BOT_TOKEN`: backend скачивает media-файл
 через Telegram `getFile`, транскрибирует его через OpenAI и не сохраняет raw
-audio на диск или в БД.
+audio/video на диск или в БД.
 Если ключ не задан или model output не проходит валидацию, backend сохраняет
 manual-review fallback item вместо падения webhook.
 Перед fallback parser принимает безопасные отклонения model output: ISO datetime

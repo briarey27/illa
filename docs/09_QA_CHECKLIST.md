@@ -128,6 +128,7 @@ type не должен быть unknown
 ```text
 voice note до 30 секунд
 voice note с расходом и напоминанием
+video note / кружок с задачей или расходом
 voice note выше лимита
 ```
 
@@ -137,7 +138,7 @@ voice note выше лимита
 transcript saved
 entries created
 oversized voice rejected politely
-raw audio deleted
+raw audio/video deleted
 ```
 
 ## Web App cases

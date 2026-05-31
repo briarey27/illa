@@ -25,6 +25,7 @@ export type TelegramMessage = {
   from?: TelegramUser;
   text?: string;
   voice?: TelegramVoice;
+  video_note?: TelegramVideoNote;
 };
 
 export type TelegramUpdate = {
@@ -38,6 +39,14 @@ export type TelegramVoice = {
   file_unique_id?: string;
   mime_type?: string;
   file_size?: number;
+};
+
+export type TelegramVideoNote = {
+  duration: number;
+  file_id: string;
+  file_unique_id?: string;
+  file_size?: number;
+  length: number;
 };
 
 export type TelegramSendMessageInput = {
@@ -98,6 +107,7 @@ export type VoiceTranscriptionInput = {
   fileId: string;
   durationSec: number;
   fileSizeBytes: number | null;
+  mediaKind?: "voice" | "video_note";
 };
 
 export type VoiceTranscriptionResult = {
@@ -170,6 +180,5 @@ export type IntakePersistence = {
 };
 
 export type IdempotencyStore = {
-  has(key: string): Promise<boolean>;
-  mark(key: string): Promise<void>;
+  claim(key: string): Promise<boolean>;
 };

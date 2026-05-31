@@ -325,16 +325,17 @@ result.username = <выбранный bot username>
 - ошибки не содержат token, raw private text или DATABASE_URL.
 ```
 
-Для проверки голосового MVP отправь voice note короче 120 секунд. Текущий backend ограничивает:
+Для проверки голосового MVP отправь voice note или video note короче 120 секунд.
+Текущий backend ограничивает:
 
 ```text
-max voice duration: 120 seconds
-max voice file size: 20 MB
+max voice/video note duration: 120 seconds
+max voice/video note file size: 20 MB
 ```
 
-Голосовой adapter скачивает файл через Telegram `getFile`, передаёт bytes в
-OpenAI transcription и сохраняет только transcript + metadata. Raw audio не
-сохраняется в БД или на диск.
+Голосовой adapter скачивает voice/video note через Telegram `getFile`, передаёт
+bytes в OpenAI transcription и сохраняет только transcript + metadata. Raw
+audio/video не сохраняется в БД или на диск.
 
 ## 10. Production checklist
 

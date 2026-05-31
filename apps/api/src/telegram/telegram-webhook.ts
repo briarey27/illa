@@ -105,7 +105,7 @@ async function processMessage(
 ): Promise<void> {
   const idempotencyKey = buildTelegramIdempotencyKey(update, message);
 
-  if (await dependencies.idempotencyStore.has(idempotencyKey)) {
+  if (!(await dependencies.idempotencyStore.claim(idempotencyKey))) {
     return;
   }
 
@@ -116,7 +116,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: envelopeValidation.message
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -127,7 +126,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: "Nuqora beta пока доступна по приглашению."
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -142,7 +140,6 @@ async function processMessage(
         chatId: message.chat.id,
         text: `Слишком много сообщений. Попробуйте ещё раз через ${rateLimit.retryAfterSec} секунд.`
       });
-      await dependencies.idempotencyStore.mark(idempotencyKey);
       return;
     }
   }
@@ -152,7 +149,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: "Это удалит все ваши данные Nuqora. Для подтверждения отправьте /delete_me confirm."
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -162,7 +158,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: "Данные удалены."
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -170,7 +165,7 @@ async function processMessage(
     messageCount: 1,
     occurredAt: new Date(),
     userTelegramId,
-    voiceSeconds: message.voice?.duration ?? 0
+    voiceSeconds: getTranscribableMedia(message)?.duration ?? 0
   });
 
   if (!quotaReservation.allowed) {
@@ -178,7 +173,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: createQuotaExceededMessage(quotaReservation.reason)
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -189,7 +183,6 @@ async function processMessage(
       chatId: message.chat.id,
       text: intakeText.message
     });
-    await dependencies.idempotencyStore.mark(idempotencyKey);
     return;
   }
 
@@ -221,8 +214,6 @@ async function processMessage(
       provider: "nuqora",
       userTelegramId
     });
-
-    await dependencies.idempotencyStore.mark(idempotencyKey);
 
     await dependencies.telegramClient.sendMessage({
       chatId: message.chat.id,
@@ -259,8 +250,6 @@ async function processMessage(
     })
   );
 
-  await dependencies.idempotencyStore.mark(idempotencyKey);
-
   await dependencies.telegramClient.sendMessage({
     chatId: message.chat.id,
     text: createConfirmationMessage(classifierOutput.items.length)
@@ -275,7 +264,11 @@ export function buildTelegramIdempotencyKey(
 }
 
 function getProcessableMessage(update: TelegramUpdate): TelegramMessage | null {
-  if (!update.message?.text && !update.message?.voice) {
+  if (
+    !update.message?.text &&
+    !update.message?.voice &&
+    !update.message?.video_note
+  ) {
     return null;
   }
 
@@ -312,13 +305,15 @@ type MessageEnvelopeValidation =
 function validateMessageEnvelope(
   message: TelegramMessage
 ): MessageEnvelopeValidation {
-  if (!message.voice) {
+  const media = getTranscribableMedia(message);
+
+  if (!media) {
     return {
       ok: true
     };
   }
 
-  if (message.voice.duration > maxVoiceDurationSec) {
+  if (media.duration > maxVoiceDurationSec) {
     return {
       ok: false,
       message: `Голосовое слишком длинное. Сейчас лимит ${maxVoiceDurationSec} секунд.`
@@ -326,8 +321,8 @@ function validateMessageEnvelope(
   }
 
   if (
-    typeof message.voice.file_size === "number" &&
-    message.voice.file_size > maxVoiceFileSizeBytes
+    typeof media.fileSizeBytes === "number" &&
+    media.fileSizeBytes > maxVoiceFileSizeBytes
   ) {
     return {
       ok: false,
@@ -353,7 +348,9 @@ async function resolveIntakeText(
     };
   }
 
-  if (!message.voice) {
+  const media = getTranscribableMedia(message);
+
+  if (!media) {
     return {
       ok: false,
       message: "Не смог разобрать сообщение."
@@ -361,17 +358,47 @@ async function resolveIntakeText(
   }
 
   const transcription = await dependencies.transcriber.transcribeVoice({
-    fileId: message.voice.file_id,
-    durationSec: message.voice.duration,
-    fileSizeBytes: message.voice.file_size ?? null
+    fileId: media.fileId,
+    durationSec: media.duration,
+    fileSizeBytes: media.fileSizeBytes,
+    mediaKind: media.mediaKind
   });
 
   return {
     ok: true,
     inputType: "voice",
     text: transcription.text,
-    voiceDurationSec: message.voice.duration
+    voiceDurationSec: media.duration
   };
+}
+
+function getTranscribableMedia(message: TelegramMessage):
+  | {
+      duration: number;
+      fileId: string;
+      fileSizeBytes: number | null;
+      mediaKind: "voice" | "video_note";
+    }
+  | null {
+  if (message.voice) {
+    return {
+      duration: message.voice.duration,
+      fileId: message.voice.file_id,
+      fileSizeBytes: message.voice.file_size ?? null,
+      mediaKind: "voice"
+    };
+  }
+
+  if (message.video_note) {
+    return {
+      duration: message.video_note.duration,
+      fileId: message.video_note.file_id,
+      fileSizeBytes: message.video_note.file_size ?? null,
+      mediaKind: "video_note"
+    };
+  }
+
+  return null;
 }
 
 function validateSecret(
