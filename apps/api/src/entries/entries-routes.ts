@@ -7,6 +7,10 @@ import {
   entryTypes
 } from "@nuqora/database";
 import { type SessionUser } from "../auth/session.js";
+import {
+  type EntriesReviewResolver,
+  reviewTargetTypes
+} from "./review-resolution.js";
 
 export type EntryListItem = {
   id: string;
@@ -76,6 +80,10 @@ export type UpdateEntryResult = {
 } | null;
 
 export type EntriesWriteRepository = {
+  deleteEntry(input: {
+    entryId: string;
+    telegramId: string;
+  }): Promise<boolean>;
   updateEntry(input: UpdateEntryInput): Promise<UpdateEntryResult>;
 };
 
@@ -83,6 +91,7 @@ export type EntriesRoutesOptions = {
   allowDevAuth: boolean;
   getSessionUser?: (request: FastifyRequest) => SessionUser | null;
   readRepository: EntriesReadRepository;
+  reviewResolver?: EntriesReviewResolver;
   writeRepository: EntriesWriteRepository;
 };
 
@@ -111,6 +120,10 @@ type EntryPatchBody = {
   status?: string;
   title?: string;
   type?: string;
+};
+
+type EntryResolveBody = {
+  targetType?: string;
 };
 
 export async function registerEntriesRoutes(
@@ -216,6 +229,88 @@ export async function registerEntriesRoutes(
       entry: result.after,
       previous: result.before
     };
+  });
+
+  app.post<{
+    Body: EntryResolveBody;
+    Params: EntryParams;
+    Querystring: EntryPatchQuery;
+  }>("/api/entries/:id/resolve", async (request, reply) => {
+    const telegramId = requireTelegramId(
+      request.query.telegramId,
+      request,
+      reply,
+      options
+    );
+
+    if (!telegramId.ok) {
+      return telegramId.response;
+    }
+
+    const targetType = parseOptionalEnum(
+      request.body.targetType,
+      reviewTargetTypes
+    );
+
+    if (!targetType) {
+      return reply.code(400).send({
+        error: "targetType must be a supported review target type"
+      });
+    }
+
+    if (!options.reviewResolver) {
+      return reply.code(503).send({
+        error: "review resolver is not configured"
+      });
+    }
+
+    const result = await options.reviewResolver.resolveEntry({
+      entryId: request.params.id,
+      targetType,
+      telegramId: telegramId.value
+    });
+
+    if (!result) {
+      return reply.code(404).send({
+        error: "entry not found"
+      });
+    }
+
+    return {
+      correction: result.correction,
+      entry: serializeEntry(result.entry),
+      previous: serializeEntry(result.previous),
+      source: result.source
+    };
+  });
+
+  app.delete<{
+    Params: EntryParams;
+    Querystring: EntryPatchQuery;
+  }>("/api/entries/:id", async (request, reply) => {
+    const telegramId = requireTelegramId(
+      request.query.telegramId,
+      request,
+      reply,
+      options
+    );
+
+    if (!telegramId.ok) {
+      return telegramId.response;
+    }
+
+    const deleted = await options.writeRepository.deleteEntry({
+      entryId: request.params.id,
+      telegramId: telegramId.value
+    });
+
+    if (!deleted) {
+      return reply.code(404).send({
+        error: "entry not found"
+      });
+    }
+
+    return reply.code(204).send();
   });
 }
 

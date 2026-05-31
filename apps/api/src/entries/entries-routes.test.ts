@@ -7,6 +7,7 @@ import {
   type EntriesReadRepository,
   type EntriesWriteRepository
 } from "./entries-routes.js";
+import { type EntriesReviewResolver } from "./review-resolution.js";
 
 const botToken = "123456:telegram-bot-token";
 const sessionSecret = "test-session-secret-with-enough-entropy";
@@ -34,6 +35,7 @@ function createAuthPayload() {
 
 function createRepositories(): {
   readRepository: EntriesReadRepository;
+  reviewResolver: EntriesReviewResolver;
   writeRepository: EntriesWriteRepository;
   updates: Array<{
     entryId: string;
@@ -45,7 +47,20 @@ function createRepositories(): {
       type?: "reminder" | "task" | "expense" | "income" | "note" | "idea" | "watchlist" | "shopping_item" | "link" | "unknown";
     };
   }>;
+  deletions: Array<{
+    entryId: string;
+    telegramId: string;
+  }>;
+  resolutions: Array<{
+    entryId: string;
+    targetType: string;
+    telegramId: string;
+  }>;
 } {
+  const deletions: Array<{
+    entryId: string;
+    telegramId: string;
+  }> = [];
   const updates: Array<{
     entryId: string;
     telegramId: string;
@@ -55,6 +70,11 @@ function createRepositories(): {
       title?: string;
       type?: "reminder" | "task" | "expense" | "income" | "note" | "idea" | "watchlist" | "shopping_item" | "link" | "unknown";
     };
+  }> = [];
+  const resolutions: Array<{
+    entryId: string;
+    targetType: string;
+    telegramId: string;
   }> = [];
 
   const readRepository = {
@@ -97,6 +117,11 @@ function createRepositories(): {
   } satisfies EntriesReadRepository;
 
   const writeRepository = {
+    async deleteEntry(input) {
+      deletions.push(input);
+
+      return input.entryId !== "foreign_entry";
+    },
     async updateEntry(input) {
       updates.push({
         entryId: input.entryId,
@@ -129,9 +154,50 @@ function createRepositories(): {
       };
     }
   } satisfies EntriesWriteRepository;
+  const reviewResolver = {
+    async resolveEntry(input) {
+      resolutions.push(input);
+
+      if (input.entryId === "foreign_entry") {
+        return null;
+      }
+
+      return {
+        correction: {
+          id: "correction_2"
+        },
+        entry: {
+          amount: "38.00",
+          createdAt: new Date("2026-05-18T06:45:00.000Z"),
+          currency: "EUR",
+          dueAt: null,
+          id: input.entryId,
+          needsConfirmation: false,
+          status: "done",
+          title: "такси",
+          type: input.targetType
+        },
+        previous: {
+          amount: null,
+          createdAt: new Date("2026-05-18T06:45:00.000Z"),
+          currency: null,
+          dueAt: null,
+          id: input.entryId,
+          needsConfirmation: true,
+          status: "open",
+          title: "уточнить: такси 38",
+          type: "unknown"
+        },
+        source: "ai"
+      };
+    }
+  } satisfies EntriesReviewResolver;
 
   return {
+    deletions,
     readRepository,
+    resolutions,
+    reviewResolver,
     updates,
     writeRepository
   };
@@ -416,6 +482,164 @@ describe("entries API", () => {
         correctionText: "нет, это доход",
         type: "income"
       }
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "entry not found"
+    });
+
+    await app.close();
+  });
+
+  it("resolves a review entry into a selected rubric", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        reviewResolver: repositories.reviewResolver,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        targetType: "expense"
+      },
+      url: "/api/entries/entry_1/resolve?telegramId=70001"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      correction: {
+        id: "correction_2"
+      },
+      entry: {
+        amount: "38.00",
+        createdAt: "2026-05-18T06:45:00.000Z",
+        currency: "EUR",
+        dueAt: null,
+        id: "entry_1",
+        needsConfirmation: false,
+        status: "done",
+        title: "такси",
+        type: "expense"
+      },
+      previous: {
+        amount: null,
+        createdAt: "2026-05-18T06:45:00.000Z",
+        currency: null,
+        dueAt: null,
+        id: "entry_1",
+        needsConfirmation: true,
+        status: "open",
+        title: "уточнить: такси 38",
+        type: "unknown"
+      },
+      source: "ai"
+    });
+    expect(repositories.resolutions).toEqual([
+      {
+        entryId: "entry_1",
+        targetType: "expense",
+        telegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("rejects unsupported review target types", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        reviewResolver: repositories.reviewResolver,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        targetType: "unknown"
+      },
+      url: "/api/entries/entry_1/resolve?telegramId=70001"
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      error: "targetType must be a supported review target type"
+    });
+    expect(repositories.resolutions).toEqual([]);
+
+    await app.close();
+  });
+
+  it("does not resolve a review entry owned by another Telegram user", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        reviewResolver: repositories.reviewResolver,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        targetType: "expense"
+      },
+      url: "/api/entries/foreign_entry/resolve?telegramId=70001"
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "entry not found"
+    });
+
+    await app.close();
+  });
+
+  it("deletes an entry owned by the Telegram user", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/entries/entry_1?telegramId=70001"
+    });
+
+    expect(response.statusCode).toBe(204);
+    expect(repositories.deletions).toEqual([
+      {
+        entryId: "entry_1",
+        telegramId: "70001"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("does not delete an entry owned by another Telegram user", async () => {
+    const repositories = createRepositories();
+    const app = buildApp({
+      entries: {
+        readRepository: repositories.readRepository,
+        writeRepository: repositories.writeRepository
+      }
+    });
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/entries/foreign_entry?telegramId=70001"
     });
 
     expect(response.statusCode).toBe(404);

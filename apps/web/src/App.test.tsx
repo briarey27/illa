@@ -1,14 +1,69 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { App } from "./App";
+import { App, DashboardApp } from "./App";
 import { resolveApiBaseUrl } from "./config";
+import {
+  demoEntries,
+  filterEntriesForTab,
+  resolveDemoReviewEntry
+} from "./dashboard-data";
 
 describe("App", () => {
-  it("renders Web App tabs, entries, and finance summary", () => {
-    const html = renderToStaticMarkup(<App initialPath="/app" />);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
-    expect(html).toContain("Checking session");
+  it("renders Web App tabs, entries, and finance summary", () => {
+    const html = renderToStaticMarkup(
+      <DashboardApp
+        sessionUser={{
+          firstName: "Slava",
+          telegramId: "70001"
+        }}
+      />
+    );
+
+    expect(html).toContain("All");
+    expect(html).toContain("Shopping");
+    expect(html).toContain("Watchlist");
+    expect(html).toContain("Finance");
+    expect(html).toContain("подготовить вопросы к бухгалтеру");
+    expect(html).toContain("паспорт у курьера до 18:00");
+    expect(html).toContain("еженедельный digest");
+    expect(html).toContain("https://platform.openai.com/docs");
+    expect(html).not.toContain("Settings");
+    expect(html).not.toContain("EUR");
+    expect(html).toContain("type=\"checkbox\"");
+    expect(html).toContain("Delete");
+    expect(html).toContain("Move to");
+    expect(html).toContain("Expense");
+  });
+
+  it("uses Review for unknown entries and entries that need confirmation", () => {
+    const reviewTitles = filterEntriesForTab(demoEntries, "review").map(
+      (entry) => entry.title
+    );
+
+    expect(reviewTitles).toContain("уточнить: такси 38");
+    expect(reviewTitles).not.toContain("Arrival");
+    expect(reviewTitles).not.toContain("статья про embeddings");
+  });
+
+  it("resolves the taxi review mock into a finance expense", () => {
+    const reviewEntry = demoEntries.find((entry) => entry.id === "demo-review-taxi");
+
+    if (!reviewEntry) {
+      throw new Error("expected demo-review-taxi mock entry");
+    }
+
+    expect(resolveDemoReviewEntry(reviewEntry, "expense")).toMatchObject({
+      amount: "38.00",
+      needsConfirmation: false,
+      status: "done",
+      title: "такси",
+      type: "expense"
+    });
   });
 
   it("renders a public landing page at the root route", () => {
@@ -17,6 +72,30 @@ describe("App", () => {
     expect(html).toContain("Nuqora");
     expect(html).toContain("Log in with Telegram");
     expect(html).toContain("Open bot");
+  });
+
+  it("renders the dashboard with mock data when frontend dev mocks are enabled", () => {
+    vi.stubEnv("DEV", true);
+    vi.stubEnv("VITE_DEV_MOCKS", "1");
+
+    const html = renderToStaticMarkup(<App initialPath="/app" />);
+
+    expect(html).toContain("Dev mock");
+    expect(html).toContain("Slava");
+    expect(html).toContain("молоко");
+    expect(html).not.toContain("Checking session");
+    expect(html).not.toContain("Dashboard access");
+  });
+
+  it("does not bypass auth outside dev mode even when mock flag is set", () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_DEV_MOCKS", "1");
+
+    const html = renderToStaticMarkup(<App initialPath="/app" />);
+
+    expect(html).toContain("Checking session");
+    expect(html).not.toContain("Dev mock");
+    expect(html).not.toContain("молоко");
   });
 
   it("uses same-origin API requests unless a separate API base URL is configured", () => {

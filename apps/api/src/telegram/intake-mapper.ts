@@ -46,7 +46,9 @@ export function getUserTelegramId(message: TelegramMessage): string {
   return String(message.from?.id ?? message.chat.id);
 }
 
-function mapItemToEntry(item: IntakeOutput["items"][number]): EntryCreateInput {
+export function mapItemToEntry(
+  item: IntakeOutput["items"][number]
+): EntryCreateInput {
   return {
     type: item.type,
     title: item.title,

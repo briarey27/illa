@@ -21,9 +21,11 @@ type FakeEntry = {
 
 function createDatabase(entry: FakeEntry): {
   corrections: unknown[];
+  deletions: unknown[];
   database: EntriesCorrectionDatabaseClient;
 } {
   const corrections: unknown[] = [];
+  const deletions: unknown[] = [];
 
   const database: EntriesCorrectionDatabaseClient = {
     async $transaction(callback) {
@@ -38,6 +40,22 @@ function createDatabase(entry: FakeEntry): {
           }
         },
         entry: {
+          async deleteMany(args) {
+            deletions.push(args);
+
+            if (
+              args.where.id === entry.id &&
+              args.where.user.telegramId === entry.user.telegramId
+            ) {
+              return {
+                count: 1
+              };
+            }
+
+            return {
+              count: 0
+            };
+          },
           async findFirst(args) {
             if (
               args.where.id !== entry.id ||
@@ -60,6 +78,7 @@ function createDatabase(entry: FakeEntry): {
 
   return {
     corrections,
+    deletions,
     database
   };
 }
@@ -160,5 +179,62 @@ describe("PrismaEntriesCorrectionRepository", () => {
       })
     ).resolves.toBeNull();
     expect(fake.corrections).toEqual([]);
+  });
+
+  it("deletes an owned entry", async () => {
+    const fake = createDatabase({
+      id: "entry_1",
+      needsConfirmation: false,
+      rawMessageId: "raw_1",
+      status: "done",
+      title: "продукты",
+      type: "expense",
+      user: {
+        telegramId: "70001"
+      },
+      userId: "user_1"
+    });
+    const repository = new PrismaEntriesCorrectionRepository(fake.database);
+
+    await expect(
+      repository.deleteEntry({
+        entryId: "entry_1",
+        telegramId: "70001"
+      })
+    ).resolves.toBe(true);
+
+    expect(fake.deletions).toEqual([
+      {
+        where: {
+          id: "entry_1",
+          user: {
+            telegramId: "70001"
+          }
+        }
+      }
+    ]);
+  });
+
+  it("does not delete an entry owned by another Telegram user", async () => {
+    const fake = createDatabase({
+      id: "entry_1",
+      needsConfirmation: false,
+      rawMessageId: "raw_1",
+      status: "done",
+      title: "продукты",
+      type: "expense",
+      user: {
+        telegramId: "another-user"
+      },
+      userId: "user_1"
+    });
+    const repository = new PrismaEntriesCorrectionRepository(fake.database);
+
+    await expect(
+      repository.deleteEntry({
+        entryId: "entry_1",
+        telegramId: "70001"
+      })
+    ).resolves.toBe(false);
   });
 });

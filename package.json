@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "pnpm --filter @nuqora/api dev",
     "api:dev": "pnpm --filter @nuqora/api dev",
+    "app:dev": "VITE_DEV_MOCKS=1 pnpm --filter @nuqora/web dev",
+    "app:dev:real": "pnpm --filter @nuqora/web dev",
     "web:dev": "pnpm --filter @nuqora/web dev",
     "build": "pnpm -r --if-present build",
     "start": "pnpm --filter @nuqora/api start",

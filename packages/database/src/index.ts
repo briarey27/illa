@@ -1,6 +1,7 @@
 export * from "./auth-repository.js";
 export * from "./entries-correction-repository.js";
 export * from "./entries-read-repository.js";
+export * from "./entries-review-repository.js";
 export * from "./intake-repository.js";
 export * from "./prisma.js";
 export * from "./reminder-repository.js";

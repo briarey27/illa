@@ -1,6 +1,7 @@
 import {
   PrismaEntriesCorrectionRepository,
   PrismaEntriesReadRepository,
+  PrismaEntriesReviewRepository,
   PrismaAuthRepository,
   PrismaIntakeRepository,
   PrismaUsageQuotaRepository,
@@ -27,6 +28,11 @@ import {
   type ListEntriesInput,
   type EntryListItem
 } from "./entries/entries-routes.js";
+import {
+  AiReviewResolutionService,
+  type EntriesReviewResolver,
+  type EntriesReviewRepository
+} from "./entries/review-resolution.js";
 import { RuleBasedTelegramCorrectionService } from "./telegram/correction-service.js";
 import { InMemoryIdempotencyStore } from "./telegram/idempotency.js";
 import { InMemoryRateLimiter } from "./telegram/rate-limiter.js";
@@ -57,6 +63,7 @@ export type BuildAppOptions = FastifyServerOptions & {
   entries?: {
     allowDevAuth?: boolean;
     readRepository?: EntriesReadRepository;
+    reviewResolver?: EntriesReviewResolver;
     writeRepository?: EntriesWriteRepository;
   };
   telegram?: {
@@ -99,6 +106,31 @@ class LazyPrismaEntriesReadRepository implements EntriesReadRepository {
   private async getRepository(): Promise<PrismaEntriesReadRepository> {
     if (!this.repository) {
       this.repository = new PrismaEntriesReadRepository(await getPrismaClient());
+    }
+
+    return this.repository;
+  }
+}
+
+class LazyPrismaEntriesReviewRepository implements EntriesReviewRepository {
+  private repository: PrismaEntriesReviewRepository | null = null;
+
+  async findEntryForReview(input: {
+    entryId: string;
+    telegramId: string;
+  }) {
+    return this.getRepository().then((repository) =>
+      repository.findEntryForReview(input)
+    );
+  }
+
+  async resolveEntry(input: Parameters<EntriesReviewRepository["resolveEntry"]>[0]) {
+    return this.getRepository().then((repository) => repository.resolveEntry(input));
+  }
+
+  private async getRepository(): Promise<PrismaEntriesReviewRepository> {
+    if (!this.repository) {
+      this.repository = new PrismaEntriesReviewRepository(await getPrismaClient());
     }
 
     return this.repository;
@@ -190,6 +222,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     allowDevAuth: entries?.allowDevAuth ?? process.env.NODE_ENV !== "production",
     getSessionUser: (request) => sessionManager?.readCookie(request.headers.cookie) ?? null,
     readRepository: entries?.readRepository ?? createDefaultEntriesReadRepository(),
+    reviewResolver:
+      entries?.reviewResolver ?? createDefaultEntriesReviewResolver(app),
     writeRepository:
       entries?.writeRepository ?? createDefaultEntriesWriteRepository()
   });
@@ -220,6 +254,13 @@ function createDefaultEntriesReadRepository(): EntriesReadRepository {
 
 function createDefaultEntriesWriteRepository(): EntriesWriteRepository {
   return {
+    async deleteEntry(input) {
+      const repository = new PrismaEntriesCorrectionRepository(
+        await getPrismaClient()
+      );
+
+      return repository.deleteEntry(input);
+    },
     async updateEntry(input) {
       const repository = new PrismaEntriesCorrectionRepository(
         await getPrismaClient()
@@ -228,6 +269,17 @@ function createDefaultEntriesWriteRepository(): EntriesWriteRepository {
       return repository.updateEntry(input);
     }
   };
+}
+
+function createDefaultEntriesReviewResolver(
+  app: FastifyInstance
+): EntriesReviewResolver {
+  return new AiReviewResolutionService(
+    new LazyPrismaEntriesReviewRepository(),
+    createConfiguredIntakeClassifier({
+      onDiagnostic: (diagnostic) => logOpenAIIntakeDiagnostic(app, diagnostic)
+    })
+  );
 }
 
 function createDefaultTelegramDependencies(app: FastifyInstance): TelegramWebhookDependencies {

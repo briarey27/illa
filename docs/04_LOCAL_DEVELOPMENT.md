@@ -142,6 +142,22 @@ pnpm web:dev
 `http://localhost:3000`. Если API вынесен на другой origin, задай
 `VITE_API_BASE_URL`.
 
+Для работы только над версткой можно включить frontend-only mock режим:
+
+```bash
+pnpm app:dev
+```
+
+После этого `/app` открывается с фейковым пользователем и моковыми записями,
+без Telegram auth и без запросов к backend. Режим работает только в Vite dev
+mode и не должен использоваться в production.
+
+Если нужно проверить frontend против реального backend/auth flow:
+
+```bash
+pnpm app:dev:real
+```
+
 Для внешней проверки можно поднять туннель на frontend:
 
 ```bash

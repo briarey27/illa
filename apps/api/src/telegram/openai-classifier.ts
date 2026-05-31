@@ -173,7 +173,7 @@ export class OpenAIIntakeClassifier implements IntakeClassifier {
   }> {
     const response = await this.client.responses.create({
       input: buildClassifierInput(input, this.now()),
-      instructions: this.systemPrompt,
+      instructions: buildClassifierInstructions(this.systemPrompt, input),
       model,
       store: false,
       text: {
@@ -279,10 +279,29 @@ function buildClassifierInput(input: IntakeClassifierInput, now: Date): string {
   return JSON.stringify({
     current_datetime: now.toISOString(),
     default_currency: input.defaultCurrency,
+    forced_type: input.forcedType ?? null,
     language: input.language ?? null,
     text: input.text,
     timezone: input.timezone
   });
+}
+
+function buildClassifierInstructions(
+  systemPrompt: string,
+  input: IntakeClassifierInput
+): string {
+  if (!input.forcedType) {
+    return systemPrompt;
+  }
+
+  return `${systemPrompt}
+
+Review resolution mode:
+- The user selected the target rubric "${input.forcedType}" for this previously unrecognized entry.
+- Return exactly one item.
+- Set items[0].type to "${input.forcedType}".
+- Parse the text into that rubric's structured fields.
+- Do not return "unknown".`;
 }
 
 function defaultPromptPath(): string {

@@ -135,3 +135,194 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -n 100
 4. Добавить privacy/legal текст на публичный landing.
 5. Снять product feedback по качеству classifier categories/status/dates.
 ```
+
+## Идея следующего продуктового слоя: PWA без обязательного Telegram-входа
+
+Цель: сохранить Telegram как самый простой вход, но добавить самостоятельный
+web/PWA сценарий для пользователей, которым удобнее открыть Nuqora как обычное
+приложение на телефоне.
+
+```text
+Telegram bot
+  -> остаётся быстрым conversational input
+  -> остаётся каналом напоминаний и коротких подтверждений
+
+PWA / Web App
+  -> устанавливается на home screen
+  -> даёт быстрый текстовый ввод без Telegram
+  -> даёт голосовой ввод через микрофон телефона, когда приложение открыто
+  -> отправляет текст/аудио в тот же intake pipeline
+  -> показывает review queue и последние записи сразу после ввода
+
+Backend + Postgres
+  -> остаются source of truth
+  -> RawMessage.source различает telegram/app
+  -> Entry, reminder, usage, quota и corrections не дублируются по каналам
+```
+
+Технический срез для PWA:
+
+```text
+1. Добавить PWA manifest, icons, theme/background colors и service worker.
+2. Добавить app capture screen: text input + hold/tap-to-record voice input.
+3. Добавить POST /api/intake для session-пользователя.
+4. Для voice: принимать временный audio blob, транскрибировать, raw audio не хранить.
+5. Переиспользовать classifier, validation, persistence, quota и usage logging.
+6. Добавить feature detection для microphone/MediaRecorder и текстовый fallback.
+```
+
+Ограничения PWA:
+
+```text
+- microphone требует HTTPS, permission prompt и активное действие пользователя.
+- PWA не должна рассчитывать на фоновую постоянную запись.
+- iOS/Android отличаются по install UX, permissions и push behavior.
+- Для reminders Telegram пока надёжнее как delivery channel.
+- Нативное mobile app имеет смысл позже, если PWA упрётся в ограничения:
+  background behavior, widgets, shortcuts, lock screen, App Store discovery.
+```
+
+## Варианты авторизации для PWA / standalone web
+
+Текущая модель уже подходит для расширения:
+
+```text
+User
+  -> стабильная внутренняя сущность пользователя
+
+AuthIdentity
+  -> provider: telegram/google/passkey/etc.
+  -> providerUserId: stable id от провайдера
+
+Session cookie
+  -> nuqora_session остаётся единым web session механизмом
+```
+
+Правило для новых способов входа: каждый провайдер должен создавать или
+линковать `AuthIdentity`, а не заводить отдельный тип пользователя.
+
+### Вариант A — Telegram Login остаётся primary
+
+```text
+Плюсы:
+- уже реализовано;
+- идеально связывает web и bot;
+- не нужен новый auth provider;
+- удобно для beta allowlist.
+
+Минусы:
+- PWA формально не полностью независима от Telegram;
+- часть пользователей не хочет логиниться через Telegram;
+- Telegram Login Widget может быть лишним шагом для app-first UX.
+```
+
+Использовать как default до появления второго стабильного провайдера.
+
+### Вариант B — Google Sign-In как первый независимый provider
+
+```text
+Плюсы:
+- не нужен email delivery сервис;
+- быстрый UX на Android и в Chrome;
+- знакомый способ входа для большинства пользователей;
+- backend может проверить Google ID token и выдать обычную nuqora_session.
+
+Минусы:
+- нужна настройка Google OAuth client/consent screen;
+- на iOS UX может быть менее нативным, чем passkey;
+- пользователь с Telegram и Google должен явно линковать аккаунты,
+  иначе можно создать две отдельные учётки.
+```
+
+Рекомендуемый MVP-подход:
+
+```text
+POST /api/auth/google
+  -> принимает Google ID token по HTTPS
+  -> проверяет signature, aud, iss, exp
+  -> берёт providerUserId из sub
+  -> создаёт/находит AuthIdentity(provider=google, providerUserId=sub)
+  -> если пользователь уже в Telegram session, линкует Google к текущему User
+  -> иначе создаёт/находит User и выдаёт nuqora_session
+```
+
+Не использовать plain Google user id с клиента. Backend должен доверять только
+проверенному ID token.
+
+### Вариант C — Passkeys / WebAuthn как passwordless вход
+
+```text
+Плюсы:
+- не нужен email provider;
+- хорошо подходит для PWA и mobile-first UX;
+- нет паролей и одноразовых кодов;
+- может работать через Face ID / Touch ID / device unlock.
+
+Минусы:
+- сложнее реализация и тестирование;
+- нужен UX для регистрации, восстановления и добавления второго устройства;
+- для первого входа всё равно нужен bootstrap: Telegram или Google.
+```
+
+Рекомендуемая роль: не первый независимый provider, а второй шаг после Telegram
+или Google. Например: пользователь вошёл через Telegram/Google, затем включает
+passkey для быстрого повторного входа в PWA.
+
+### Вариант D — Email magic link / one-time code позже
+
+```text
+Плюсы:
+- универсальный способ входа;
+- не зависит от Google/Telegram;
+- удобно для будущих public users.
+
+Минусы:
+- сейчас нет email service;
+- нужны deliverability, rate limits, abuse protection, шаблоны писем;
+- добавляет privacy/security поверхность.
+```
+
+Не брать в ближайший срез, пока нет выбранного email provider.
+
+### Вариант E — Device-local quick unlock только поверх session
+
+```text
+Плюсы:
+- упрощает повторное открытие PWA;
+- можно сделать после обычного login;
+- не требует внешнего provider.
+
+Минусы:
+- это не самостоятельная авторизация;
+- при потере/очистке session пользователь должен снова войти через provider.
+```
+
+Использовать только как UX-ускоритель, не как замену auth.
+
+## Рекомендованная последовательность auth
+
+```text
+1. Оставить Telegram Login primary.
+2. Добавить Google Sign-In как первый независимый provider.
+3. Добавить account linking:
+   - logged-in Telegram user can connect Google;
+   - logged-in Google user can connect Telegram bot.
+4. После стабилизации добавить passkeys для быстрого повторного входа.
+5. Email magic link отложить до появления email service и public launch нужды.
+```
+
+Главный риск следующего среза: accidental duplicate users. Перед публичным PWA
+нужно явно решить linking UX:
+
+```text
+Если пользователь уже пользуется ботом:
+  -> предложить войти через Telegram и подключить Google.
+
+Если пользователь впервые пришёл через Google:
+  -> создать User + PERSONAL Workspace.
+  -> позже предложить подключить Telegram для reminders.
+
+Если Google email совпадает с чем-то в профиле:
+  -> не auto-merge по email без подтверждения.
+  -> email может быть не authoritative для всех Google accounts.
+```

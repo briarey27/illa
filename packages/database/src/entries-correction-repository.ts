@@ -47,6 +47,15 @@ type EntryUpdateArgs = {
   select: EntryFindFirstArgs["select"];
 };
 
+type EntryDeleteManyArgs = {
+  where: {
+    id: string;
+    user: {
+      telegramId: string;
+    };
+  };
+};
+
 type CorrectionCreateArgs = {
   data: {
     userId: string;
@@ -60,6 +69,7 @@ type CorrectionCreateArgs = {
 
 export type EntriesCorrectionTransactionClient = {
   entry: {
+    deleteMany(args: EntryDeleteManyArgs): Promise<{ count: number }>;
     findFirst(args: EntryFindFirstArgs): Promise<CorrectionEntryRecord | null>;
     update(args: EntryUpdateArgs): Promise<CorrectionEntryRecord>;
   };
@@ -81,6 +91,11 @@ export type UpdateEntryCorrectionInput = {
   telegramId: string;
 };
 
+export type DeleteEntryInput = {
+  entryId: string;
+  telegramId: string;
+};
+
 export type EntryCorrectionSnapshot = {
   id: string;
   needsConfirmation: boolean;
@@ -99,6 +114,21 @@ export type UpdateEntryCorrectionResult = {
 
 export class PrismaEntriesCorrectionRepository {
   constructor(private readonly database: EntriesCorrectionDatabaseClient) {}
+
+  async deleteEntry(input: DeleteEntryInput): Promise<boolean> {
+    return this.database.$transaction(async (transaction) => {
+      const result = await transaction.entry.deleteMany({
+        where: {
+          id: input.entryId,
+          user: {
+            telegramId: input.telegramId
+          }
+        }
+      });
+
+      return result.count > 0;
+    });
+  }
 
   async updateEntry(
     input: UpdateEntryCorrectionInput

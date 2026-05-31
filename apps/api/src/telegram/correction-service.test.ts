@@ -33,6 +33,9 @@ describe("RuleBasedTelegramCorrectionService", () => {
       }
     } satisfies EntriesReadRepository;
     const writeRepository = {
+      async deleteEntry() {
+        throw new Error("not used");
+      },
       async updateEntry(input) {
         updates.push({
           entryId: input.entryId,

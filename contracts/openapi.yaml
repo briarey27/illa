@@ -138,6 +138,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Delete an entry owned by the Telegram user.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: telegramId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Entry deleted.
+        "400":
+          description: Missing dev auth query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entry not found for this Telegram user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/entries/{id}/resolve:
+    post:
+      summary: Resolve a Review entry into a selected rubric.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: telegramId
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntryResolveRequest"
+      responses:
+        "200":
+          description: Entry resolved and correction recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryResolveResponse"
+        "400":
+          description: Invalid target type or missing dev auth query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entry not found for this Telegram user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Review resolver is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/finance/summary:
     get:
       summary: Monthly finance summary for a Telegram user in dev mode.
@@ -344,6 +417,26 @@ components:
         needsConfirmation:
           type: boolean
       additionalProperties: false
+    EntryResolveTargetType:
+      type: string
+      enum:
+        - reminder
+        - task
+        - expense
+        - income
+        - note
+        - idea
+        - watchlist
+        - shopping_item
+        - link
+    EntryResolveRequest:
+      type: object
+      required:
+        - targetType
+      properties:
+        targetType:
+          $ref: "#/components/schemas/EntryResolveTargetType"
+      additionalProperties: false
     EntryCorrectionSnapshot:
       type: object
       required:
@@ -383,6 +476,32 @@ components:
           $ref: "#/components/schemas/EntryCorrectionSnapshot"
         previous:
           $ref: "#/components/schemas/EntryCorrectionSnapshot"
+      additionalProperties: false
+    EntryResolveResponse:
+      type: object
+      required:
+        - correction
+        - entry
+        - previous
+        - source
+      properties:
+        correction:
+          type: object
+          required:
+            - id
+          properties:
+            id:
+              type: string
+          additionalProperties: false
+        entry:
+          $ref: "#/components/schemas/EntryListItem"
+        previous:
+          $ref: "#/components/schemas/EntryListItem"
+        source:
+          type: string
+          enum:
+            - ai
+            - manual_fallback
       additionalProperties: false
     FinanceSummaryResponse:
       type: object

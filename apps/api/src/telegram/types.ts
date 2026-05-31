@@ -68,6 +68,7 @@ export type IntakeClassifierInput = {
   language?: string;
   timezone: string;
   defaultCurrency: string;
+  forcedType?: EntryType;
 };
 
 export type IntakeClassifier = {
