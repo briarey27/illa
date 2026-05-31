@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export type SessionUser = {
+  authProvider?: string | null;
   firstName: string | null;
   id: string;
   telegramId: string | null;
@@ -118,6 +119,11 @@ function decodePayload(value: string): SessionPayload | null {
       typeof decoded.expiresAt !== "number" ||
       typeof decoded.issuedAt !== "number" ||
       typeof decoded.user?.id !== "string" ||
+      (
+        typeof decoded.user.authProvider !== "string" &&
+        typeof decoded.user.authProvider !== "undefined" &&
+        decoded.user.authProvider !== null
+      ) ||
       (typeof decoded.user.telegramId !== "string" && decoded.user.telegramId !== null)
     ) {
       return null;

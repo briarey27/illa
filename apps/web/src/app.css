@@ -543,6 +543,28 @@ h1 {
   overflow: hidden;
 }
 
+.current-auth-card {
+  background: #f8f3e9;
+  border: 1px solid #e7dfd0;
+  border-radius: 8px;
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 14px;
+}
+
+.current-auth-card span {
+  color: #766f62;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.current-auth-card strong {
+  color: #25231f;
+  font-size: 1rem;
+}
+
 .auth-link-row {
   align-items: center;
   display: grid;

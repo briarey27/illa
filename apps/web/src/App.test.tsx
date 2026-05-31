@@ -54,6 +54,7 @@ describe("App", () => {
       <DashboardApp
         initialSettingsOpen
         sessionUser={{
+          authProvider: "telegram",
           authIdentities: [
             {
               provider: "telegram",
@@ -72,6 +73,37 @@ describe("App", () => {
     expect(html).toContain("Connected");
     expect(html).toContain("Google");
     expect(html).toContain("Not connected");
+    expect(html).toContain("Current session");
+    expect(html).toContain("Telegram sign-in");
+  });
+
+  it("shows connected Google as unlinkable when another auth identity remains", () => {
+    const html = renderToStaticMarkup(
+      <DashboardApp
+        initialSettingsOpen
+        sessionUser={{
+          authProvider: "google",
+          authIdentities: [
+            {
+              provider: "telegram",
+              providerUserId: "70001"
+            },
+            {
+              provider: "google",
+              providerUserId: "google_123"
+            }
+          ],
+          firstName: "Slava",
+          id: "user_1",
+          telegramId: "70001"
+        }}
+      />
+    );
+
+    expect(html).toContain("Current session");
+    expect(html).toContain("Google sign-in");
+    expect(html).toContain("Unlink Google");
+    expect(html).not.toContain("Unlink Telegram");
   });
 
   it("shows an enabled Google connection target when Google client id is configured", () => {

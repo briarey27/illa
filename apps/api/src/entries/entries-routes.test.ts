@@ -307,6 +307,14 @@ describe("entries API", () => {
     const app = buildApp({
       auth: {
         repository: {
+          async deleteAuthIdentity() {
+            return [
+              {
+                provider: "telegram",
+                providerUserId: "70001"
+              }
+            ];
+          },
           async listAuthIdentities() {
             return [
               {
@@ -378,6 +386,14 @@ describe("entries API", () => {
     const app = buildApp({
       auth: {
         repository: {
+          async deleteAuthIdentity() {
+            return [
+              {
+                provider: "telegram",
+                providerUserId: "70001"
+              }
+            ];
+          },
           async listAuthIdentities() {
             return [
               {

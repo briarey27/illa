@@ -138,6 +138,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/identities/{provider}:
+    delete:
+      summary: Unlink an auth identity from the current user.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - google
+              - passkey
+              - telegram
+      responses:
+        "200":
+          description: Auth identity unlinked; returns the refreshed session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "401":
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Auth identity is not linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Cannot unlink the last remaining auth identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Auth is not configured on the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/auth/logout:
     post:
       summary: Clear the current web session.
@@ -394,6 +438,10 @@ components:
         - firstName
         - telegramId
       properties:
+        authProvider:
+          type:
+            - string
+            - "null"
         id:
           type: string
         firstName:

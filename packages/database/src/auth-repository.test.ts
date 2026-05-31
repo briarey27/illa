@@ -25,6 +25,17 @@ function createFakeDatabase(): {
   return {
     database: {
       authIdentity: {
+        async delete(args) {
+          const index = authIdentities.findIndex(
+            (identity) =>
+              identity.provider === args.where.userId_provider.provider &&
+              identity.userId === args.where.userId_provider.userId
+          );
+
+          if (index >= 0) {
+            authIdentities.splice(index, 1);
+          }
+        },
         async findMany(args) {
           return authIdentities
             .filter((identity) => identity.userId === args.where.userId)
@@ -250,6 +261,71 @@ describe("PrismaAuthRepository", () => {
         providerUserId: "70001",
         userId: "user_1"
       },
+      {
+        provider: "google",
+        providerUserId: "google_123",
+        userId: "user_1"
+      }
+    ]);
+  });
+
+  it("deletes a linked auth identity when another sign-in method remains", async () => {
+    const fake = createFakeDatabase();
+    const repository = new PrismaAuthRepository(fake.database);
+
+    await repository.upsertTelegramUser({
+      firstName: "Slava",
+      telegramId: "70001"
+    });
+    await repository.upsertGoogleUser({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123",
+      linkedUserId: "user_1"
+    });
+
+    await expect(
+      repository.deleteAuthIdentity({
+        provider: "google",
+        userId: "user_1"
+      })
+    ).resolves.toEqual([
+      {
+        provider: "telegram",
+        providerUserId: "70001"
+      }
+    ]);
+    expect(fake.authIdentities).toEqual([
+      {
+        provider: "telegram",
+        providerUserId: "70001",
+        userId: "user_1"
+      }
+    ]);
+  });
+
+  it("rejects deleting the last auth identity", async () => {
+    const fake = createFakeDatabase();
+    const repository = new PrismaAuthRepository(fake.database);
+
+    await repository.upsertGoogleUser({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+
+    await expect(
+      repository.deleteAuthIdentity({
+        provider: "google",
+        userId: "user_1"
+      })
+    ).rejects.toMatchObject({
+      message: "cannot unlink the last auth identity",
+      name: "AuthIdentityRemovalError"
+    });
+    expect(fake.authIdentities).toEqual([
       {
         provider: "google",
         providerUserId: "google_123",

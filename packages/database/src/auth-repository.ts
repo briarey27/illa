@@ -26,6 +26,15 @@ type AuthIdentityUpsertArgs = {
   update: Record<string, never>;
 };
 
+type AuthIdentityDeleteArgs = {
+  where: {
+    userId_provider: {
+      provider: string;
+      userId: string;
+    };
+  };
+};
+
 type AuthIdentityFindUniqueArgs = {
   where:
     | {
@@ -129,6 +138,7 @@ type WorkspaceRecord = {
 
 export type AuthDatabaseClient = {
   authIdentity: {
+    delete(args: AuthIdentityDeleteArgs): Promise<unknown>;
     findMany(args: AuthIdentityFindManyArgs): Promise<AuthIdentitySummary[]>;
     findUnique(args: AuthIdentityFindUniqueArgs): Promise<AuthIdentityWithUser | null>;
     upsert(args: AuthIdentityUpsertArgs): Promise<unknown>;
@@ -172,8 +182,49 @@ export class AuthIdentityConflictError extends Error {
   }
 }
 
+export class AuthIdentityRemovalError extends Error {
+  constructor(
+    public readonly reason: "last_identity" | "not_found",
+    message = reason === "last_identity"
+      ? "cannot unlink the last auth identity"
+      : "auth identity is not linked"
+  ) {
+    super(message);
+    this.name = "AuthIdentityRemovalError";
+  }
+}
+
 export class PrismaAuthRepository {
   constructor(private readonly database: AuthDatabaseClient) {}
+
+  async deleteAuthIdentity(input: {
+    provider: string;
+    userId: string;
+  }): Promise<AuthIdentitySummary[]> {
+    const identities = await this.listAuthIdentities(input.userId);
+    const targetIdentity = identities.find(
+      (identity) => identity.provider === input.provider
+    );
+
+    if (!targetIdentity) {
+      throw new AuthIdentityRemovalError("not_found");
+    }
+
+    if (identities.length <= 1) {
+      throw new AuthIdentityRemovalError("last_identity");
+    }
+
+    await this.database.authIdentity.delete({
+      where: {
+        userId_provider: {
+          provider: input.provider,
+          userId: input.userId
+        }
+      }
+    });
+
+    return this.listAuthIdentities(input.userId);
+  }
 
   async upsertTelegramUser(
     input: TelegramAuthUserInput

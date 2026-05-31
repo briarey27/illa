@@ -18,6 +18,7 @@ import {
 } from "./dashboard-data";
 
 type SessionUser = {
+  authProvider?: string | null;
   authIdentities: AuthIdentitySummary[];
   firstName: string | null;
   id: string;
@@ -55,6 +56,7 @@ export function App(props: AppProps) {
                 providerUserId: "70001"
               }
             ],
+            authProvider: "telegram",
             firstName: "Slava",
             id: "user_demo",
             telegramId: "70001"
@@ -434,6 +436,9 @@ function SettingsOverlay(props: {
   onSessionUserChanged: (user: SessionUser) => void;
   sessionUser: SessionUser;
 }) {
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
+  const [unlinkingProvider, setUnlinkingProvider] = useState<string | null>(null);
+
   if (!props.isOpen) {
     return null;
   }
@@ -444,6 +449,24 @@ function SettingsOverlay(props: {
   const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const isGoogleConnected = providers.has("google");
+  const currentAuthLabel = getAuthProviderLabel(
+    props.sessionUser.authProvider ?? inferAuthProvider(props.sessionUser)
+  );
+  const canUnlinkGoogle =
+    isGoogleConnected && props.sessionUser.authIdentities.length > 1;
+
+  async function handleUnlinkProvider(provider: string) {
+    setUnlinkError(null);
+    setUnlinkingProvider(provider);
+
+    try {
+      props.onSessionUserChanged(await unlinkAuthIdentity(apiBaseUrl, provider));
+    } catch {
+      setUnlinkError("Could not unlink this sign-in method");
+    } finally {
+      setUnlinkingProvider(null);
+    }
+  }
 
   return (
     <div className="settings-backdrop" onClick={props.onClose}>
@@ -468,6 +491,11 @@ function SettingsOverlay(props: {
           </button>
         </header>
 
+        <section className="current-auth-card" aria-label="Current session">
+          <span>Current session</span>
+          <strong>{currentAuthLabel} sign-in</strong>
+        </section>
+
         <div className="auth-link-list">
           <AuthLinkRow
             action={
@@ -484,7 +512,14 @@ function SettingsOverlay(props: {
           <AuthLinkRow
             action={
               isGoogleConnected ? (
-                <span className="auth-linked-note">Linked</span>
+                <button
+                  aria-label="Unlink Google"
+                  disabled={!canUnlinkGoogle || unlinkingProvider === "google"}
+                  onClick={() => void handleUnlinkProvider("google")}
+                  type="button"
+                >
+                  {unlinkingProvider === "google" ? "Unlinking" : "Unlink Google"}
+                </button>
               ) : googleClientId ? (
                 <GoogleAuthTarget
                   apiBaseUrl={apiBaseUrl}
@@ -512,6 +547,7 @@ function SettingsOverlay(props: {
             status={providers.has("passkey") ? "Connected" : "Not connected"}
           />
         </div>
+        {unlinkError && <p className="auth-error">{unlinkError}</p>}
       </section>
     </div>
   );
@@ -902,6 +938,25 @@ async function authenticateWithGoogle(
   setStatus("idle");
 }
 
+async function unlinkAuthIdentity(
+  apiBaseUrl: string,
+  provider: string
+): Promise<SessionUser> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/auth/identities/${encodeURIComponent(provider)}`,
+    {
+      credentials: "include",
+      method: "DELETE"
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("unlink failed");
+  }
+
+  return createSessionUser((await response.json()) as AuthSessionPayload);
+}
+
 let googleIdentityScriptPromise: Promise<void> | null = null;
 
 function loadGoogleIdentityScript(): Promise<void> {
@@ -948,6 +1003,29 @@ function createSessionUser(payload: AuthSessionPayload): SessionUser {
 
 function getUserDisplayName(user: SessionUser): string {
   return user.firstName ?? user.telegramId ?? "Nuqora user";
+}
+
+function inferAuthProvider(user: SessionUser): string | null {
+  if (user.authIdentities.length === 1) {
+    return user.authIdentities[0]?.provider ?? null;
+  }
+
+  return user.authIdentities.some((identity) => identity.provider === "telegram")
+    ? "telegram"
+    : user.authIdentities[0]?.provider ?? null;
+}
+
+function getAuthProviderLabel(provider: string | null): string {
+  switch (provider) {
+    case "google":
+      return "Google";
+    case "telegram":
+      return "Telegram";
+    case "passkey":
+      return "Passkey";
+    default:
+      return "Unknown";
+  }
 }
 
 function getCurrentPath(): string {

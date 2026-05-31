@@ -185,6 +185,15 @@ class LazyPrismaUserDeletionService {
 class LazyPrismaAuthRepository implements AuthRepository {
   private repository: PrismaAuthRepository | null = null;
 
+  async deleteAuthIdentity(input: {
+    provider: string;
+    userId: string;
+  }): Promise<AuthIdentitySummary[]> {
+    return this.getRepository().then((repository) =>
+      repository.deleteAuthIdentity(input)
+    );
+  }
+
   async listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]> {
     return this.getRepository().then((repository) =>
       repository.listAuthIdentities(userId)

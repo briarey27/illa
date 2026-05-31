@@ -46,6 +46,10 @@ export type AuthIdentitySummary = {
 export type AuthUser = SessionUser;
 
 export type AuthRepository = {
+  deleteAuthIdentity(input: {
+    provider: string;
+    userId: string;
+  }): Promise<AuthIdentitySummary[]>;
   listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]>;
   upsertGoogleUser(input: GoogleAuthUserInput): Promise<AuthUser>;
   upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser>;
@@ -84,7 +88,10 @@ export async function registerAuthRoutes(
         });
       }
 
-      const user = await options.repository.upsertTelegramUser(verified.user);
+      const user = withAuthProvider(
+        await options.repository.upsertTelegramUser(verified.user),
+        "telegram"
+      );
       const authIdentities = await options.repository.listAuthIdentities(user.id);
 
       return reply
@@ -120,7 +127,7 @@ export async function registerAuthRoutes(
     }
 
     const sessionUser = options.sessionManager.readCookie(request.headers.cookie);
-    const user = await upsertGoogleUserOrReplyConflict(
+    const googleUser = await upsertGoogleUserOrReplyConflict(
       options.repository,
       {
         ...verified,
@@ -129,10 +136,11 @@ export async function registerAuthRoutes(
       reply
     );
 
-    if (!user) {
+    if (!googleUser) {
       return reply;
     }
 
+    const user = withAuthProvider(googleUser, "google");
     const authIdentities = await options.repository.listAuthIdentities(user.id);
 
     return reply
@@ -160,6 +168,51 @@ export async function registerAuthRoutes(
     };
   });
 
+  app.delete<{ Params: { provider: string } }>(
+    "/api/auth/identities/:provider",
+    async (request, reply) => {
+      if (!options.sessionManager) {
+        return reply.code(503).send({
+          error: "auth is not configured"
+        });
+      }
+
+      const user = options.sessionManager.readCookie(request.headers.cookie);
+
+      if (!user) {
+        return reply.code(401).send({
+          error: "authentication required"
+        });
+      }
+
+      const authIdentities = await deleteAuthIdentityOrReply(
+        options.repository,
+        {
+          provider: request.params.provider,
+          userId: user.id
+        },
+        reply
+      );
+
+      if (!authIdentities) {
+        return reply;
+      }
+
+      const nextAuthProvider = pickSessionAuthProvider(
+        user.authProvider ?? null,
+        authIdentities
+      );
+      const nextUser = withAuthProvider(user, nextAuthProvider);
+
+      return reply
+        .header("set-cookie", options.sessionManager.createCookie(nextUser))
+        .send({
+          authIdentities,
+          user: nextUser
+        });
+    }
+  );
+
   app.post("/api/auth/logout", async (_request, reply) =>
     reply
       .header(
@@ -171,6 +224,58 @@ export async function registerAuthRoutes(
         ok: true
       })
   );
+}
+
+async function deleteAuthIdentityOrReply(
+  repository: AuthRepository,
+  input: {
+    provider: string;
+    userId: string;
+  },
+  reply: FastifyReply
+): Promise<AuthIdentitySummary[] | null> {
+  try {
+    return await repository.deleteAuthIdentity(input);
+  } catch (error) {
+    if (error instanceof Error && error.name === "AuthIdentityRemovalError") {
+      const reason =
+        "reason" in error && typeof error.reason === "string"
+          ? error.reason
+          : "last_identity";
+
+      reply.code(reason === "not_found" ? 404 : 409).send({
+        error: error.message
+      });
+
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+function pickSessionAuthProvider(
+  currentProvider: string | null,
+  identities: AuthIdentitySummary[]
+): string | null {
+  if (
+    currentProvider &&
+    identities.some((identity) => identity.provider === currentProvider)
+  ) {
+    return currentProvider;
+  }
+
+  return identities[0]?.provider ?? null;
+}
+
+function withAuthProvider<TUser extends AuthUser>(
+  user: TUser,
+  authProvider: string | null
+): TUser & { authProvider: string | null } {
+  return {
+    ...user,
+    authProvider
+  };
 }
 
 async function upsertGoogleUserOrReplyConflict(

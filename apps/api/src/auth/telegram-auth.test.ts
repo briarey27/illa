@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 
 type AuthUser = {
+  authProvider?: string | null;
   firstName: string | null;
   id: string;
   telegramId: string | null;
@@ -29,6 +30,10 @@ type AuthIdentitySummary = {
 };
 
 type AuthRepository = {
+  deleteAuthIdentity(input: {
+    provider: string;
+    userId: string;
+  }): Promise<AuthIdentitySummary[]>;
   upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser>;
   upsertGoogleUser(input: GoogleAuthUserInput): Promise<AuthUser>;
   listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]>;
@@ -94,6 +99,15 @@ function createAuthRepository(): {
       async listAuthIdentities(userId) {
         return authIdentitiesByUserId.get(userId) ?? [];
       },
+      async deleteAuthIdentity(input) {
+        const identities = authIdentitiesByUserId.get(input.userId) ?? [];
+        authIdentitiesByUserId.set(
+          input.userId,
+          identities.filter((identity) => identity.provider !== input.provider)
+        );
+
+        return authIdentitiesByUserId.get(input.userId) ?? [];
+      },
       async upsertGoogleUser(input) {
         googleUpserts.push(input);
         addAuthIdentity(input.linkedUserId ?? "google_user_1", {
@@ -156,6 +170,7 @@ describe("Google auth API", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       user: {
+        authProvider: "google",
         firstName: "Slava",
         id: "google_user_1",
         telegramId: null
@@ -218,6 +233,7 @@ describe("Google auth API", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       user: {
+        authProvider: "google",
         id: "user_1",
         telegramId: "70001"
       },
@@ -280,6 +296,117 @@ describe("Google auth API", () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
       error: "auth identity is already linked"
+    });
+
+    await app.close();
+  });
+
+  it("unlinks Google identity from the current session user", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: auth.repository,
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const telegramLogin = await app.inject({
+      method: "POST",
+      payload: createAuthPayload(),
+      url: "/api/auth/telegram"
+    });
+    const telegramCookie = String(telegramLogin.headers["set-cookie"]).split(";")[0];
+    const googleLink = await app.inject({
+      headers: {
+        cookie: telegramCookie
+      },
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+    const linkedCookie = String(googleLink.headers["set-cookie"]).split(";")[0];
+
+    const response = await app.inject({
+      headers: {
+        cookie: linkedCookie
+      },
+      method: "DELETE",
+      url: "/api/auth/identities/google"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      authIdentities: [
+        {
+          provider: "telegram",
+          providerUserId: "70001"
+        }
+      ],
+      user: {
+        authProvider: "telegram",
+        firstName: "Slava",
+        id: "user_1",
+        telegramId: "70001"
+      }
+    });
+    expect(response.headers["set-cookie"]).toContain("nuqora_session=");
+
+    await app.close();
+  });
+
+  it("rejects unlinking the last auth identity", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: {
+          ...auth.repository,
+          async deleteAuthIdentity() {
+            const error = new Error("cannot unlink the last auth identity");
+            error.name = "AuthIdentityRemovalError";
+            throw error;
+          }
+        },
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const googleLogin = await app.inject({
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+    const cookie = String(googleLogin.headers["set-cookie"]).split(";")[0];
+    const response = await app.inject({
+      headers: {
+        cookie
+      },
+      method: "DELETE",
+      url: "/api/auth/identities/google"
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: "cannot unlink the last auth identity"
     });
 
     await app.close();
@@ -361,6 +488,7 @@ describe("Telegram auth API", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       user: {
+        authProvider: "telegram",
         firstName: "Slava",
         id: "user_1",
         telegramId: "70001"
@@ -465,6 +593,7 @@ describe("Telegram auth API", () => {
     expect(meResponse.statusCode).toBe(200);
     expect(meResponse.json()).toEqual({
       user: {
+        authProvider: "telegram",
         firstName: "Slava",
         id: "user_1",
         telegramId: "70001"

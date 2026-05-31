@@ -249,6 +249,20 @@ POST /api/auth/google
 Не использовать plain Google user id с клиента. Backend должен доверять только
 проверенному ID token.
 
+Текущий implementation также добавляет управление связками в Settings:
+
+```text
+DELETE /api/auth/identities/:provider
+  -> требует nuqora_session
+  -> удаляет AuthIdentity текущего User по provider
+  -> запрещает удалить последний оставшийся способ входа
+  -> возвращает обновлённые user + authIdentities
+```
+
+UI должен показывать текущий способ сессии и не предлагать unlink там, где это
+оставит пользователя без доступного способа входа. На текущем этапе unlink
+экспонируется для Google; Telegram остаётся основным bot/link каналом.
+
 ### Вариант C — Passkeys / WebAuthn как passwordless вход
 
 ```text
