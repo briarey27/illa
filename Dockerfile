@@ -11,7 +11,9 @@ COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
+ARG VITE_GOOGLE_CLIENT_ID
 ENV CI=true
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 COPY . .
 RUN pnpm prisma:generate
 RUN pnpm build

@@ -10,6 +10,10 @@ describe("deploy configuration", () => {
     const dockerfile = readFileSync(resolve(repoRoot, "Dockerfile"), "utf8");
 
     expect(dockerfile).toContain("HEALTHCHECK");
+    expect(dockerfile).toContain("ARG VITE_GOOGLE_CLIENT_ID");
+    expect(dockerfile).toContain(
+      "ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID"
+    );
     expect(dockerfile).toContain("pnpm prisma:migrate:deploy");
     expect(dockerfile).toContain("pnpm start");
     expect(dockerfile).toContain("USER node");
@@ -56,6 +60,7 @@ describe("deploy configuration", () => {
     expect(compose).toContain("postgres:");
     expect(compose).toContain("target: web");
     expect(compose).toContain("target: runner");
+    expect(compose).toContain("VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}");
     expect(compose).toContain("pnpm worker:start");
     expect(compose).toContain("80:80");
     expect(compose).toContain("443:443");
@@ -84,6 +89,8 @@ describe("deploy configuration", () => {
     expect(envExample).toContain("DATABASE_URL=");
     expect(envExample).toContain("POSTGRES_PASSWORD=");
     expect(envExample).toContain("SESSION_SECRET=");
+    expect(envExample).toContain("GOOGLE_CLIENT_ID=");
+    expect(envExample).toContain("VITE_GOOGLE_CLIENT_ID=");
     expect(envExample).toContain("OPENAI_API_KEY=");
     expect(envExample).toContain("TELEGRAM_BOT_TOKEN=");
     expect(envExample).toContain("TELEGRAM_WEBHOOK_SECRET=");

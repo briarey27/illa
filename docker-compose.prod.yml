@@ -16,6 +16,8 @@ services:
     build:
       context: .
       target: web
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
     environment:
       NUQORA_SITE_ADDRESS: ${NUQORA_SITE_ADDRESS:?NUQORA_SITE_ADDRESS is required}
       CADDY_EMAIL: ${CADDY_EMAIL:-admin@nuqora.local}
