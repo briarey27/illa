@@ -244,6 +244,100 @@ h1 {
   min-height: 36px;
 }
 
+.intake-composer {
+  background: #fffdf8;
+  border: 1px solid #d9cfbb;
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.intake-form {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.intake-form textarea {
+  background: #f8f5ed;
+  border: 1px solid #d9cfbb;
+  border-radius: 6px;
+  color: #1c2423;
+  font: inherit;
+  line-height: 1.35;
+  min-height: 56px;
+  padding: 10px 12px;
+  resize: vertical;
+  width: 100%;
+}
+
+.intake-form textarea:focus {
+  border-color: #1f7b55;
+  outline: 2px solid rgb(31 123 85 / 18%);
+}
+
+.intake-actions {
+  align-content: start;
+  display: grid;
+  gap: 8px;
+  min-width: 132px;
+}
+
+.intake-actions button {
+  border: 1px solid #1c2423;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 850;
+  min-height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.intake-actions button:first-child {
+  background: #1c2423;
+  color: #fffdf8;
+}
+
+.intake-actions button:last-child {
+  background: #e7efe8;
+  border-color: #bed1c8;
+  color: #1f5f45;
+}
+
+.intake-actions button[aria-pressed="true"] {
+  background: #fff3ef;
+  border-color: #e4b1a5;
+  color: #9d3128;
+}
+
+.intake-actions button:disabled {
+  background: #e4dfd1;
+  border-color: #d1c6b1;
+  color: #766f62;
+  cursor: not-allowed;
+}
+
+.intake-status {
+  color: #68736e;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.intake-status-error,
+.intake-status-unsupported {
+  color: #9d3128;
+}
+
+.intake-status-recording {
+  color: #9d3128;
+}
+
+.intake-status-sent {
+  color: #1f7b55;
+}
+
 .tabs {
   background: #d7d0bf;
   border: 1px solid #c7bca7;
@@ -645,6 +739,15 @@ h1 {
   .summary-strip,
   .finance-grid {
     grid-template-columns: 1fr;
+  }
+
+  .intake-form {
+    grid-template-columns: 1fr;
+  }
+
+  .intake-actions {
+    grid-template-columns: 1fr 1fr;
+    min-width: 0;
   }
 
   .app-header-controls {

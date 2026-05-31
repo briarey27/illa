@@ -77,6 +77,30 @@ describe("App", () => {
     expect(html).toContain("Telegram sign-in");
   });
 
+  it("renders text and voice intake controls in the Web App", () => {
+    const html = renderToStaticMarkup(
+      <DashboardApp
+        sessionUser={{
+          authProvider: "google",
+          authIdentities: [
+            {
+              provider: "google",
+              providerUserId: "google_123"
+            }
+          ],
+          firstName: "Slava",
+          id: "user_1",
+          telegramId: null
+        }}
+      />
+    );
+
+    expect(html).toContain("aria-label=\"Text or voice intake\"");
+    expect(html).toContain("placeholder=\"Write anything");
+    expect(html).toContain("Send to Nuqora");
+    expect(html).toContain("Record");
+  });
+
   it("shows connected Google as unlinkable when another auth identity remains", () => {
     const html = renderToStaticMarkup(
       <DashboardApp

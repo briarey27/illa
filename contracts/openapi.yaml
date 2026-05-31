@@ -199,6 +199,34 @@ paths:
                     type: boolean
                     const: true
                 additionalProperties: false
+  /api/intake:
+    post:
+      summary: Create entries from authenticated Web App text or uploaded audio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppIntakeRequest"
+      responses:
+        "201":
+          description: Intake processed and persisted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppIntakeResponse"
+        "400":
+          description: Invalid text or audio payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/entries:
     get:
       summary: List entries for the authenticated session or a Telegram user in dev mode.
@@ -465,6 +493,101 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AuthIdentitySummary"
+      additionalProperties: false
+    AppIntakeRequest:
+      oneOf:
+        - $ref: "#/components/schemas/AppTextIntakeRequest"
+        - $ref: "#/components/schemas/AppVoiceIntakeRequest"
+    AppTextIntakeRequest:
+      type: object
+      required:
+        - inputType
+        - text
+      properties:
+        inputType:
+          type: string
+          const: text
+        text:
+          type: string
+          minLength: 1
+      additionalProperties: false
+    AppVoiceIntakeRequest:
+      type: object
+      required:
+        - inputType
+        - audioBase64
+        - mimeType
+        - durationSec
+      properties:
+        inputType:
+          type: string
+          const: voice
+        audioBase64:
+          type: string
+          description: Base64-encoded temporary audio blob. Raw audio is not persisted.
+        mimeType:
+          type: string
+          pattern: "^audio/"
+        durationSec:
+          type: number
+          minimum: 1
+          maximum: 120
+      additionalProperties: false
+    AppIntakeResponse:
+      type: object
+      required:
+        - rawMessage
+        - entries
+      properties:
+        rawMessage:
+          $ref: "#/components/schemas/PersistedRawMessage"
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersistedEntry"
+      additionalProperties: false
+    PersistedRawMessage:
+      type: object
+      required:
+        - id
+        - userId
+        - workspaceId
+        - createdById
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        workspaceId:
+          type: string
+        createdById:
+          type: string
+      additionalProperties: false
+    PersistedEntry:
+      type: object
+      required:
+        - id
+        - userId
+        - workspaceId
+        - rawMessageId
+        - createdById
+        - type
+        - title
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        workspaceId:
+          type: string
+        rawMessageId:
+          type: string
+        createdById:
+          type: string
+        type:
+          $ref: "#/components/schemas/EntryType"
+        title:
+          type: string
       additionalProperties: false
     TelegramUpdate:
       type: object

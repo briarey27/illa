@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import {
   type EntryStatus,
   type EntryType,
@@ -117,6 +119,19 @@ export type VoiceTranscriptionResult = {
 
 export type VoiceTranscriptionService = {
   transcribeVoice(input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult>;
+};
+
+export type UploadedAudioTranscriptionInput = {
+  bytes: Buffer;
+  durationSec: number;
+  mimeType: string;
+};
+
+export type UploadedAudioTranscriptionService = {
+  readonly model?: string;
+  transcribeUploadedAudio(
+    input: UploadedAudioTranscriptionInput
+  ): Promise<VoiceTranscriptionResult>;
 };
 
 export type UsageReservationInput = {

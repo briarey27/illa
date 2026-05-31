@@ -247,6 +247,21 @@ POST /webhooks/telegram
   -> raw audio/video is not persisted; downloaded bytes are discarded after transcription
 ```
 
+Текущий Web App intake implementation:
+
+```text
+POST /api/intake
+  -> требует nuqora_session
+  -> принимает JSON text input или временный base64 audio blob
+  -> для audio: лимит 120 секунд / 20 MB, mimeType должен быть audio/*
+  -> audio транскрибируется через OpenAI audio.transcriptions
+  -> raw audio не сохраняется; в RawMessage сохраняется transcript metadata
+  -> classifier получает тот же текстовый вход, что и Telegram pipeline
+  -> persistence создаёт RawMessage(source=app) + Entries
+  -> owner берётся из session userId; User.telegramId не обязателен
+  -> personal workspace создаётся по userId без создания Telegram AuthIdentity
+```
+
 Текущий Task 06 implementation:
 
 ```text

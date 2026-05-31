@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode
+} from "react";
 
 import "./app.css";
 import { resolveApiBaseUrl } from "./config";
@@ -252,36 +260,57 @@ export function DashboardApp(props: {
   );
   const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
+  const applyDashboardData = useCallback(
+    (payload: { entries?: Entry[]; finance?: FinanceSummary }) => {
+      if (payload.entries) {
+        setEntries(payload.entries);
+      }
+
+      if (payload.finance) {
+        setFinance(payload.finance);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (props.mockMode) {
       return;
     }
 
-    async function loadData() {
-      const [entriesResponse, financeResponse] = await Promise.all([
-        fetch(`${apiBaseUrl}/api/entries`, {
-          credentials: "include"
-        }),
-        fetch(`${apiBaseUrl}/api/finance/summary`, {
-          credentials: "include"
-        })
-      ]);
+    let cancelled = false;
 
-      if (entriesResponse.ok) {
-        const payload = (await entriesResponse.json()) as { entries: Entry[] };
-        setEntries(payload.entries);
+    void fetchDashboardData(apiBaseUrl)
+      .then((payload) => {
+        if (!cancelled) {
+          applyDashboardData(payload);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEntries(demoEntries);
+          setFinance(demoFinance);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, applyDashboardData, props.mockMode]);
+
+  const handleIntakeCreated = useCallback(
+    (createdEntries?: Entry[]) => {
+      if (props.mockMode && createdEntries?.length) {
+        setEntries((currentEntries) => [...createdEntries, ...currentEntries]);
+        return;
       }
 
-      if (financeResponse.ok) {
-        setFinance((await financeResponse.json()) as FinanceSummary);
-      }
-    }
-
-    void loadData().catch(() => {
-      setEntries(demoEntries);
-      setFinance(demoFinance);
-    });
-  }, [apiBaseUrl, props.mockMode]);
+      void fetchDashboardData(apiBaseUrl)
+        .then(applyDashboardData)
+        .catch(() => undefined);
+    },
+    [apiBaseUrl, applyDashboardData, props.mockMode]
+  );
 
   const visibleEntries = useMemo(
     () => filterEntriesForTab(entries, activeTab),
@@ -326,6 +355,12 @@ export function DashboardApp(props: {
         onClose={() => setIsSettingsOpen(false)}
         onSessionUserChanged={setSessionUser}
         sessionUser={sessionUser}
+      />
+
+      <IntakeComposer
+        apiBaseUrl={apiBaseUrl}
+        mockMode={props.mockMode}
+        onCreated={handleIntakeCreated}
       />
 
       <nav className="tabs" aria-label="Web App sections">
@@ -399,6 +434,279 @@ export function DashboardApp(props: {
       )}
     </main>
   );
+}
+
+function IntakeComposer(props: {
+  apiBaseUrl: string;
+  mockMode?: boolean;
+  onCreated: (entries?: Entry[]) => void;
+}) {
+  const { apiBaseUrl, mockMode, onCreated } = props;
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState<"idle" | "recording" | "sending" | "sent" | "error" | "unsupported">("idle");
+  const chunksRef = useRef<Blob[]>([]);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStartedAtRef = useRef<number | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const canRecord =
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    typeof MediaRecorder !== "undefined";
+  const isBusy = status === "recording" || status === "sending";
+
+  const stopStreamTracks = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  const submitText = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+
+      const trimmedText = text.trim();
+
+      if (!trimmedText || isBusy) {
+        return;
+      }
+
+      setStatus("sending");
+
+      if (mockMode) {
+        onCreated([createMockEntry(trimmedText)]);
+        setText("");
+        setStatus("sent");
+        return;
+      }
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/intake`, {
+          body: JSON.stringify({
+            inputType: "text",
+            text: trimmedText
+          }),
+          credentials: "include",
+          headers: {
+            "content-type": "application/json"
+          },
+          method: "POST"
+        });
+
+        if (!response.ok) {
+          throw new Error("intake failed");
+        }
+
+        setText("");
+        onCreated();
+        setStatus("sent");
+      } catch {
+        setStatus("error");
+      }
+    },
+    [apiBaseUrl, isBusy, mockMode, onCreated, text]
+  );
+
+  const submitAudioBlob = useCallback(
+    async (blob: Blob, durationSec: number) => {
+      setStatus("sending");
+
+      if (mockMode) {
+        onCreated([createMockEntry("voice note")]);
+        setStatus("sent");
+        return;
+      }
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/intake`, {
+          body: JSON.stringify({
+            audioBase64: await blobToBase64(blob),
+            durationSec,
+            inputType: "voice",
+            mimeType: blob.type || "audio/webm"
+          }),
+          credentials: "include",
+          headers: {
+            "content-type": "application/json"
+          },
+          method: "POST"
+        });
+
+        if (!response.ok) {
+          throw new Error("audio intake failed");
+        }
+
+        onCreated();
+        setStatus("sent");
+      } catch {
+        setStatus("error");
+      }
+    },
+    [apiBaseUrl, mockMode, onCreated]
+  );
+
+  const startRecording = useCallback(async () => {
+    if (!canRecord || isBusy) {
+      setStatus("unsupported");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true
+      });
+      const recorder = new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      streamRef.current = stream;
+      recordingStartedAtRef.current = performance.now();
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+        }
+      };
+      recorder.onstop = () => {
+        stopStreamTracks();
+        const durationMs =
+          performance.now() - (recordingStartedAtRef.current ?? performance.now());
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm"
+        });
+
+        recordingStartedAtRef.current = null;
+        mediaRecorderRef.current = null;
+        void submitAudioBlob(blob, Math.max(1, Math.round(durationMs / 1000)));
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setStatus("recording");
+    } catch {
+      stopStreamTracks();
+      setStatus("error");
+    }
+  }, [canRecord, isBusy, stopStreamTracks, submitAudioBlob]);
+
+  const stopRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+    }
+  }, []);
+
+  return (
+    <section className="intake-composer" aria-label="Text or voice intake">
+      <form className="intake-form" onSubmit={submitText}>
+        <textarea
+          aria-label="Message text"
+          disabled={status === "sending"}
+          onChange={(event) => setText(event.currentTarget.value)}
+          placeholder="Write anything: task, expense, reminder, note"
+          rows={2}
+          value={text}
+        />
+        <div className="intake-actions">
+          <button disabled={!text.trim() || isBusy} type="submit">
+            Send to Nuqora
+          </button>
+          <button
+            aria-pressed={status === "recording"}
+            disabled={status === "sending"}
+            onClick={status === "recording" ? stopRecording : startRecording}
+            type="button"
+          >
+            {status === "recording" ? "Stop" : "Record"}
+          </button>
+        </div>
+      </form>
+      {status !== "idle" && (
+        <p className={`intake-status intake-status-${status}`}>
+          {getIntakeStatusLabel(status)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const chunkSize = 8192;
+  let binary = "";
+
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+
+  return btoa(binary);
+}
+
+function createMockEntry(text: string): Entry {
+  return {
+    amount: null,
+    createdAt: new Date().toISOString(),
+    currency: null,
+    dueAt: null,
+    id: `mock-app-${Date.now()}`,
+    needsConfirmation: false,
+    status: "open",
+    title: text,
+    type: guessMockEntryType(text)
+  };
+}
+
+function guessMockEntryType(text: string): Entry["type"] {
+  const normalizedText = text.toLowerCase();
+
+  if (normalizedText.includes("купить")) {
+    return "shopping_item";
+  }
+
+  if (normalizedText.includes("иде")) {
+    return "idea";
+  }
+
+  return "note";
+}
+
+function getIntakeStatusLabel(
+  status: "idle" | "recording" | "sending" | "sent" | "error" | "unsupported"
+): string {
+  switch (status) {
+    case "recording":
+      return "Recording";
+    case "sending":
+      return "Sending";
+    case "sent":
+      return "Saved";
+    case "unsupported":
+      return "Recording unavailable";
+    case "error":
+      return "Could not save";
+    default:
+      return "";
+  }
+}
+
+async function fetchDashboardData(
+  apiBaseUrl: string
+): Promise<{ entries?: Entry[]; finance?: FinanceSummary }> {
+  const [entriesResponse, financeResponse] = await Promise.all([
+    fetch(`${apiBaseUrl}/api/entries`, {
+      credentials: "include"
+    }),
+    fetch(`${apiBaseUrl}/api/finance/summary`, {
+      credentials: "include"
+    })
+  ]);
+  const payload: { entries?: Entry[]; finance?: FinanceSummary } = {};
+
+  if (entriesResponse.ok) {
+    payload.entries = ((await entriesResponse.json()) as { entries: Entry[] }).entries;
+  }
+
+  if (financeResponse.ok) {
+    payload.finance = (await financeResponse.json()) as FinanceSummary;
+  }
+
+  return payload;
 }
 
 function SummaryStrip(props: { finance: FinanceSummary; items: number }) {

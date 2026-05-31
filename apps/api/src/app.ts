@@ -14,6 +14,10 @@ import {
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 
 import {
+  registerAppIntakeRoutes,
+  type AppIntakeDependencies
+} from "./app-intake/app-intake-routes.js";
+import {
   registerAuthRoutes,
   type AuthIdentitySummary,
   type AuthRepository,
@@ -45,7 +49,10 @@ import {
   createConfiguredIntakeClassifier,
   type OpenAIIntakeDiagnostic
 } from "./telegram/openai-classifier.js";
-import { createConfiguredVoiceTranscriptionService } from "./telegram/openai-transcriber.js";
+import {
+  createConfiguredUploadedAudioTranscriptionService,
+  createConfiguredVoiceTranscriptionService
+} from "./telegram/openai-transcriber.js";
 import { createRedactedLoggerOptions } from "./security.js";
 import {
   registerTelegramWebhook,
@@ -59,6 +66,9 @@ import {
 } from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
+  appIntake?: {
+    dependencies?: AppIntakeDependencies;
+  };
   auth?: {
     googleTokenVerifier?: GoogleTokenVerifier;
     repository?: AuthRepository;
@@ -222,7 +232,7 @@ class LazyPrismaAuthRepository implements AuthRepository {
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
-  const { auth, entries, telegram, ...fastifyOptions } = options;
+  const { appIntake, auth, entries, telegram, ...fastifyOptions } = options;
   const sessionManager =
     auth?.sessionManager ??
     createSessionManager(auth?.sessionSecret ?? process.env.SESSION_SECRET);
@@ -254,6 +264,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     awaitProcessing: telegram?.awaitProcessing,
     dependencies: telegram?.dependencies ?? createDefaultTelegramDependencies(app),
     secretToken: telegram?.secretToken ?? process.env.TELEGRAM_WEBHOOK_SECRET
+  });
+  void registerAppIntakeRoutes(app, {
+    dependencies:
+      appIntake?.dependencies ?? createDefaultAppIntakeDependencies(app),
+    getSessionUser: (request) =>
+      sessionManager?.readCookie(request.headers.cookie) ?? null
   });
   void registerEntriesRoutes(app, {
     allowDevAuth: entries?.allowDevAuth ?? process.env.NODE_ENV !== "production",
@@ -341,6 +357,18 @@ function createDefaultTelegramDependencies(app: FastifyInstance): TelegramWebhoo
     telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),
     transcriber: createConfiguredVoiceTranscriptionService(),
     usageTracker: new LazyPrismaUsageTracker()
+  };
+}
+
+function createDefaultAppIntakeDependencies(
+  app: FastifyInstance
+): AppIntakeDependencies {
+  return {
+    audioTranscriber: createConfiguredUploadedAudioTranscriptionService(),
+    classifier: createConfiguredIntakeClassifier({
+      onDiagnostic: (diagnostic) => logOpenAIIntakeDiagnostic(app, diagnostic)
+    }),
+    persistence: new LazyPrismaIntakePersistence()
   };
 }
 

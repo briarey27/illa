@@ -29,6 +29,12 @@ type UserUpsertArgs = {
   };
 };
 
+type UserFindUniqueArgs = {
+  where: {
+    id: string;
+  };
+};
+
 type AuthIdentityUpsertArgs = {
   where: {
     provider_providerUserId: {
@@ -104,6 +110,7 @@ export type IntakeTransactionClient = {
     upsert(args: AuthIdentityUpsertArgs): Promise<unknown>;
   };
   user: {
+    findUnique(args: UserFindUniqueArgs): Promise<PersistedUser | null>;
     upsert(args: UserUpsertArgs): Promise<PersistedUser>;
   };
   workspace: {
@@ -140,25 +147,11 @@ export class PrismaIntakeRepository {
     }
 
     return this.database.$transaction(async (transaction) => {
-      const user = await transaction.user.upsert({
-        where: {
-          telegramId: input.user.telegramId
-        },
-        create: {
-          telegramId: input.user.telegramId,
-          timezone: input.user.timezone ?? "Europe/Amsterdam",
-          defaultCurrency: input.user.defaultCurrency ?? "EUR",
-          language: input.user.language
-        },
-        update: {
-          timezone: input.user.timezone,
-          defaultCurrency: input.user.defaultCurrency,
-          language: input.user.language
-        }
-      });
+      const user = await this.resolveUser(transaction, input.user);
       const workspace = await this.ensurePersonalWorkspace(
         transaction,
         user.id,
+        input.user.telegramId ? `${input.user.telegramId}'s Space` : "Nuqora Space",
         input.user.telegramId
       );
 
@@ -188,6 +181,46 @@ export class PrismaIntakeRepository {
         rawMessage,
         entries
       };
+    });
+  }
+
+  private async resolveUser(
+    transaction: IntakeTransactionClient,
+    inputUser: CreateRawMessageWithEntriesInput["user"]
+  ): Promise<PersistedUser> {
+    if (inputUser.userId) {
+      const user = await transaction.user.findUnique({
+        where: {
+          id: inputUser.userId
+        }
+      });
+
+      if (!user) {
+        throw new Error("Intake user was not found");
+      }
+
+      return user;
+    }
+
+    if (!inputUser.telegramId) {
+      throw new Error("Either userId or telegramId is required");
+    }
+
+    return transaction.user.upsert({
+      where: {
+        telegramId: inputUser.telegramId
+      },
+      create: {
+        telegramId: inputUser.telegramId,
+        timezone: inputUser.timezone ?? "Europe/Amsterdam",
+        defaultCurrency: inputUser.defaultCurrency ?? "EUR",
+        language: inputUser.language
+      },
+      update: {
+        timezone: inputUser.timezone,
+        defaultCurrency: inputUser.defaultCurrency,
+        language: inputUser.language
+      }
     });
   }
 
@@ -226,22 +259,25 @@ export class PrismaIntakeRepository {
   private async ensurePersonalWorkspace(
     transaction: IntakeTransactionClient,
     userId: string,
-    telegramId: string
+    workspaceName: string,
+    telegramId?: string
   ): Promise<WorkspaceRecord> {
-    await transaction.authIdentity.upsert({
-      where: {
-        provider_providerUserId: {
+    if (telegramId) {
+      await transaction.authIdentity.upsert({
+        where: {
+          provider_providerUserId: {
+            provider: "telegram",
+            providerUserId: telegramId
+          }
+        },
+        create: {
           provider: "telegram",
-          providerUserId: telegramId
-        }
-      },
-      create: {
-        provider: "telegram",
-        providerUserId: telegramId,
-        userId
-      },
-      update: {}
-    });
+          providerUserId: telegramId,
+          userId
+        },
+        update: {}
+      });
+    }
 
     const workspace = await transaction.workspace.upsert({
       where: {
@@ -251,7 +287,7 @@ export class PrismaIntakeRepository {
         }
       },
       create: {
-        name: `${telegramId}'s Space`,
+        name: workspaceName,
         ownerUserId: userId,
         type: "PERSONAL"
       },

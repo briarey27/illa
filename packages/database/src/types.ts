@@ -32,7 +32,8 @@ export type ReminderDeliveryStatus = (typeof reminderDeliveryStatuses)[number];
 export type JsonObject = Record<string, unknown>;
 
 export type IntakeUserInput = {
-  telegramId: string;
+  userId?: string;
+  telegramId?: string;
   timezone?: string;
   defaultCurrency?: string;
   language?: string;

@@ -3,6 +3,8 @@ import { basename } from "node:path";
 import OpenAI, { toFile } from "openai";
 
 import {
+  type UploadedAudioTranscriptionInput,
+  type UploadedAudioTranscriptionService,
   type VoiceTranscriptionInput,
   type VoiceTranscriptionResult,
   type VoiceTranscriptionService
@@ -197,6 +199,55 @@ export class UnconfiguredVoiceTranscriptionService
   }
 }
 
+export class OpenAIUploadedAudioTranscriptionService
+  implements UploadedAudioTranscriptionService
+{
+  readonly model: string;
+
+  constructor(
+    private readonly client: OpenAIAudioTranscriptionClient,
+    model: string
+  ) {
+    this.model = model;
+  }
+
+  async transcribeUploadedAudio(
+    input: UploadedAudioTranscriptionInput
+  ): Promise<VoiceTranscriptionResult> {
+    try {
+      const transcription = await this.client.audio.transcriptions.create({
+        file: await toFile(input.bytes, createUploadedAudioFilename(input.mimeType), {
+          type: input.mimeType
+        }),
+        model: this.model
+      });
+      const text =
+        typeof transcription === "string" ? transcription : transcription.text;
+      const trimmedText = text.trim();
+
+      if (!trimmedText) {
+        throw new Error("OpenAI transcription returned empty text");
+      }
+
+      return {
+        text: trimmedText
+      };
+    } finally {
+      input.bytes.fill(0);
+    }
+  }
+}
+
+export class UnconfiguredUploadedAudioTranscriptionService
+  implements UploadedAudioTranscriptionService
+{
+  async transcribeUploadedAudio(
+    _input: UploadedAudioTranscriptionInput
+  ): Promise<VoiceTranscriptionResult> {
+    throw new Error("Uploaded audio transcription service is not configured");
+  }
+}
+
 export function createConfiguredVoiceTranscriptionService(
   options: ConfiguredVoiceTranscriptionServiceOptions = {}
 ): VoiceTranscriptionService {
@@ -215,6 +266,24 @@ export function createConfiguredVoiceTranscriptionService(
     model: env.OPENAI_TRANSCRIBE_MODEL?.trim() || defaultTranscriptionModel,
     telegramBotToken
   });
+}
+
+export function createConfiguredUploadedAudioTranscriptionService(
+  options: ConfiguredVoiceTranscriptionServiceOptions = {}
+): UploadedAudioTranscriptionService {
+  const env = options.env ?? process.env;
+  const apiKey = env.OPENAI_API_KEY?.trim();
+
+  if (!apiKey) {
+    return new UnconfiguredUploadedAudioTranscriptionService();
+  }
+
+  return new OpenAIUploadedAudioTranscriptionService(
+    new OpenAI({
+      apiKey
+    }) as unknown as OpenAIAudioTranscriptionClient,
+    env.OPENAI_TRANSCRIBE_MODEL?.trim() || defaultTranscriptionModel
+  );
 }
 
 function assertConfiguredFileSize(
@@ -238,4 +307,20 @@ function normalizeOpenAITranscriptionFilename(filename: string): string {
   return fallbackFilename.toLowerCase().endsWith(".oga")
     ? `${fallbackFilename.slice(0, -4)}.ogg`
     : fallbackFilename;
+}
+
+function createUploadedAudioFilename(mimeType: string): string {
+  switch (mimeType) {
+    case "audio/mp4":
+    case "audio/m4a":
+      return "web-intake.m4a";
+    case "audio/mpeg":
+      return "web-intake.mp3";
+    case "audio/ogg":
+      return "web-intake.ogg";
+    case "audio/wav":
+      return "web-intake.wav";
+    default:
+      return "web-intake.webm";
+  }
 }

@@ -17,6 +17,11 @@ https://nuqora.app/api/finance/summary
   -> в production берут пользователя из session cookie
   -> dev-auth по telegramId query отключён
 
+https://nuqora.app/api/intake
+  -> создаёт записи из Web App text/audio input
+  -> owner берётся из session cookie
+  -> User.telegramId не обязателен для Web App-created записей
+
 https://nuqora.app/webhooks/telegram
   -> защищён Telegram secret token
   -> дополнительно ограничивается TELEGRAM_ALLOWED_USER_IDS
@@ -257,6 +262,36 @@ DELETE /api/auth/identities/:provider
   -> удаляет AuthIdentity текущего User по provider
   -> запрещает удалить последний оставшийся способ входа
   -> возвращает обновлённые user + authIdentities
+```
+
+## Сделано в web/app intake срезе
+
+```text
+POST /api/intake
+  -> требует nuqora_session
+  -> принимает inputType=text + text
+  -> принимает inputType=voice + audioBase64 + mimeType + durationSec
+  -> для voice применяет лимит 120 секунд / 20 MB
+  -> транскрибирует временный audio blob через OpenAI
+  -> переиспользует classifier + RawMessage/Entry persistence
+  -> сохраняет RawMessage.source=app
+  -> не сохраняет raw audio
+```
+
+В Web App добавлен compact composer:
+
+```text
+textarea -> POST /api/intake inputType=text
+Record/Stop -> MediaRecorder -> POST /api/intake inputType=voice
+после успешного ввода dashboard перечитывает entries/finance summary
+```
+
+Последствие для модели пользователя:
+
+```text
+User.telegramId остаётся nullable.
+Telegram-created intake продолжает создавать/поддерживать AuthIdentity(provider=telegram).
+Web-created intake использует session userId и не требует Telegram identity.
 ```
 
 UI должен показывать текущий способ сессии и не предлагать unlink там, где это

@@ -89,6 +89,13 @@ function createFakeDatabase(): {
       }
     },
     user: {
+      async findUnique(args: {
+        where: {
+          id: string;
+        };
+      }) {
+        return users.find((user) => user.id === args.where.id) ?? null;
+      },
       async upsert(args: {
         create: {
           defaultCurrency: string;
@@ -123,13 +130,14 @@ function createFakeDatabase(): {
     },
     rawMessage: {
       async create(args: {
-        data: {
+        data: CreateRawMessageWithEntriesInput["rawMessage"] & {
           createdById: string;
           userId: string;
           workspaceId: string;
         };
       }) {
         const rawMessage = {
+          ...args.data,
           createdById: args.data.createdById,
           id: `raw_${rawMessages.length + 1}`,
           userId: args.data.userId,
@@ -391,6 +399,68 @@ describe("PrismaIntakeRepository", () => {
       "workspace_1",
       "workspace_1"
     ]);
+  });
+
+  it("persists app intake for an existing web session user without creating a Telegram identity", async () => {
+    const fake = createFakeDatabase();
+    fake.users.push({
+      id: "user_google",
+      telegramId: null
+    });
+    const repository = new PrismaIntakeRepository(fake.database);
+
+    const result = await repository.createRawMessageWithEntries({
+      user: {
+        userId: "user_google",
+        timezone: "Europe/Amsterdam",
+        defaultCurrency: "EUR",
+        language: "ru"
+      },
+      rawMessage: {
+        source: "app",
+        inputType: "text",
+        rawText: "купить молоко"
+      },
+      entries: [
+        {
+          confidence: 0.92,
+          needsConfirmation: false,
+          title: "молоко",
+          type: "shopping_item"
+        }
+      ]
+    } as unknown as CreateRawMessageWithEntriesInput);
+
+    expect(result.user).toEqual({
+      id: "user_google",
+      telegramId: null
+    });
+    expect(fake.authIdentities).toEqual([]);
+    expect(fake.users).toHaveLength(1);
+    expect(fake.workspaces).toEqual([
+      {
+        id: "workspace_1",
+        name: "Nuqora Space",
+        ownerUserId: "user_google",
+        type: "PERSONAL"
+      }
+    ]);
+    expect(fake.rawMessages[0]).toMatchObject({
+      createdById: "user_google",
+      inputType: "text",
+      rawText: "купить молоко",
+      source: "app",
+      userId: "user_google",
+      workspaceId: "workspace_1"
+    });
+    expect(fake.entries[0]).toMatchObject({
+      createdById: "user_google",
+      rawMessageId: "raw_1",
+      title: "молоко",
+      type: "shopping_item",
+      userId: "user_google",
+      workspaceId: "workspace_1"
+    });
   });
 
   it("rejects empty entry batches", async () => {

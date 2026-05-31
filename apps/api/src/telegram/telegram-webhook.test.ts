@@ -226,7 +226,7 @@ function createTestDependencies(): {
       return {
         user: {
           id: "user_1",
-          telegramId: input.user.telegramId
+          telegramId: input.user.telegramId ?? null
         },
         rawMessage: {
           createdById: "user_1",
