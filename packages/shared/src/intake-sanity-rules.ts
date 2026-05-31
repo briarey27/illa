@@ -26,13 +26,23 @@ type SanityRuleMatch = Partial<
 
 const amountPattern = "(\\d+(?:[.,]\\d+)?)";
 
+function hasLikelyMultipleIntents(text: string): boolean {
+  const withoutQuotedTitles = text.replace(/["«].+?["»]/gu, "\"\"");
+
+  return /[,;]\s|\s+и\s+/iu.test(withoutQuotedTitles);
+}
+
 export function applyClassificationSanityRules(
   inputText: string,
   output: IntakeOutput
 ): IntakeOutput {
   const text = inputText.trim();
 
-  if (!text || output.items.length !== 1) {
+  if (!text || output.items.length === 0) {
+    return output;
+  }
+
+  if (output.items.length > 1 && hasLikelyMultipleIntents(text)) {
     return output;
   }
 

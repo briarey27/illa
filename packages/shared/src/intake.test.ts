@@ -217,6 +217,34 @@ describe("intake contract", () => {
     }
   });
 
+  it("collapses obvious single-intent reading phrases when the model over-splits output", () => {
+    const output = applyClassificationSanityRules("Почитать \"100 лет одиночества\"", {
+      ...createSingleTaskOutput("Почитать \"100 лет одиночества\""),
+      items: [
+        createTaskItem("Почитать \"100 лет одиночества\"", "item-1"),
+        createTaskItem("Почитать книгу", "item-2"),
+        createTaskItem("100 лет одиночества", "item-3"),
+        createTaskItem("Гарсиа Маркес", "item-4")
+      ]
+    });
+
+    expect(output.items).toHaveLength(1);
+    expect(output.clarifying_question).toBeNull();
+    expect(output.items[0]).toMatchObject({
+      client_item_id: "item-1",
+      type: "watchlist",
+      title: "100 лет одиночества",
+      category: "book",
+      tags: ["reading"],
+      metadata: {
+        content_type: "book",
+        list_name: "reading",
+        original_title: "100 лет одиночества"
+      },
+      needs_confirmation: false
+    });
+  });
+
   it("parses valid model JSON strings", () => {
     const fixtures = readJson<ClassifierFixture[]>(fixturesPath);
     const result = parseIntakeModelOutput(JSON.stringify(fixtures[0]?.output));
@@ -418,5 +446,34 @@ function createSingleTaskOutput(text: string): IntakeOutput {
       }
     ],
     clarifying_question: null
+  };
+}
+
+function createTaskItem(
+  title: string,
+  clientItemId: string
+): IntakeOutput["items"][number] {
+  return {
+    client_item_id: clientItemId,
+    type: "task",
+    title,
+    description: null,
+    amount: null,
+    currency: null,
+    category: null,
+    tags: [],
+    occurred_at: null,
+    due_at: null,
+    timezone: "Europe/Amsterdam",
+    status: "open",
+    source_span: title,
+    confidence: 0.7,
+    needs_confirmation: true,
+    metadata: {
+      content_type: null,
+      list_name: null,
+      quantity: null,
+      original_title: null
+    }
   };
 }
