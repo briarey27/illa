@@ -15,6 +15,14 @@ type TelegramAuthUserInput = {
   telegramId: string;
 };
 
+type GoogleAuthUserInput = {
+  email: string | null;
+  emailVerified: boolean;
+  googleSubject: string;
+  firstName: string | null;
+  linkedUserId?: string;
+};
+
 type AuthIdentitySummary = {
   provider: string;
   providerUserId: string;
@@ -22,8 +30,11 @@ type AuthIdentitySummary = {
 
 type AuthRepository = {
   upsertTelegramUser(input: TelegramAuthUserInput): Promise<AuthUser>;
+  upsertGoogleUser(input: GoogleAuthUserInput): Promise<AuthUser>;
   listAuthIdentities(userId: string): Promise<AuthIdentitySummary[]>;
 };
+
+type VerifiedGoogleUser = Omit<GoogleAuthUserInput, "linkedUserId">;
 
 const botToken = "123456:telegram-bot-token";
 const sessionSecret = "test-session-secret-with-enough-entropy";
@@ -53,31 +64,282 @@ function createAuthPayload(overrides: Record<string, string> = {}) {
 
 function createAuthRepository(): {
   repository: AuthRepository;
+  googleUpserts: GoogleAuthUserInput[];
   upserts: TelegramAuthUserInput[];
 } {
   const upserts: TelegramAuthUserInput[] = [];
+  const googleUpserts: GoogleAuthUserInput[] = [];
+  const authIdentitiesByUserId = new Map<string, AuthIdentitySummary[]>();
+
+  function addAuthIdentity(userId: string, identity: AuthIdentitySummary) {
+    const identities = authIdentitiesByUserId.get(userId) ?? [];
+
+    authIdentitiesByUserId.set(userId, [...identities, identity]);
+  }
 
   return {
     repository: {
       async upsertTelegramUser(input) {
         upserts.push(input);
+        addAuthIdentity("user_1", {
+          provider: "telegram",
+          providerUserId: input.telegramId
+        });
+
         return {
           ...input,
           id: "user_1"
         };
       },
-      async listAuthIdentities() {
-        return [
-          {
-            provider: "telegram",
-            providerUserId: "70001"
-          }
-        ];
+      async listAuthIdentities(userId) {
+        return authIdentitiesByUserId.get(userId) ?? [];
+      },
+      async upsertGoogleUser(input) {
+        googleUpserts.push(input);
+        addAuthIdentity(input.linkedUserId ?? "google_user_1", {
+          provider: "google",
+          providerUserId: input.googleSubject
+        });
+
+        return {
+          firstName: input.firstName,
+          id: input.linkedUserId ?? "google_user_1",
+          telegramId: input.linkedUserId ? "70001" : null
+        };
       }
     },
+    googleUpserts,
     upserts
   };
 }
+
+function createGoogleVerifier(user: VerifiedGoogleUser | null) {
+  const verifiedTokens: string[] = [];
+
+  return {
+    verifier: {
+      async verifyIdToken(idToken: string) {
+        verifiedTokens.push(idToken);
+        return user;
+      }
+    },
+    verifiedTokens
+  };
+}
+
+describe("Google auth API", () => {
+  it("verifies a Google ID token, upserts Google identity, and issues a session cookie", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: auth.repository,
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      user: {
+        firstName: "Slava",
+        id: "google_user_1",
+        telegramId: null
+      },
+      authIdentities: [
+        {
+          provider: "google",
+          providerUserId: "google_123"
+        }
+      ]
+    });
+    expect(google.verifiedTokens).toEqual(["valid-google-id-token"]);
+    expect(auth.googleUpserts).toEqual([
+      {
+        email: "slava@example.com",
+        emailVerified: true,
+        firstName: "Slava",
+        googleSubject: "google_123"
+      }
+    ]);
+    expect(response.headers["set-cookie"]).toContain("nuqora_session=");
+
+    await app.close();
+  });
+
+  it("links Google identity to the current session user", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: auth.repository,
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const telegramLogin = await app.inject({
+      method: "POST",
+      payload: createAuthPayload(),
+      url: "/api/auth/telegram"
+    });
+    const cookie = String(telegramLogin.headers["set-cookie"]).split(";")[0];
+    const response = await app.inject({
+      headers: {
+        cookie
+      },
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      user: {
+        id: "user_1",
+        telegramId: "70001"
+      },
+      authIdentities: [
+        {
+          provider: "telegram",
+          providerUserId: "70001"
+        },
+        {
+          provider: "google",
+          providerUserId: "google_123"
+        }
+      ]
+    });
+    expect(auth.googleUpserts).toEqual([
+      {
+        email: "slava@example.com",
+        emailVerified: true,
+        firstName: "Slava",
+        googleSubject: "google_123",
+        linkedUserId: "user_1"
+      }
+    ]);
+
+    await app.close();
+  });
+
+  it("returns 409 when Google identity is already linked elsewhere", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier({
+      email: "slava@example.com",
+      emailVerified: true,
+      firstName: "Slava",
+      googleSubject: "google_123"
+    });
+    const conflict = new Error("auth identity is already linked");
+    conflict.name = "AuthIdentityConflictError";
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: {
+          ...auth.repository,
+          async upsertGoogleUser() {
+            throw conflict;
+          }
+        },
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: "auth identity is already linked"
+    });
+
+    await app.close();
+  });
+
+  it("rejects an invalid Google ID token", async () => {
+    const auth = createAuthRepository();
+    const google = createGoogleVerifier(null);
+    const app = buildApp({
+      auth: {
+        googleTokenVerifier: google.verifier,
+        repository: auth.repository,
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        credential: "invalid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({
+      error: "invalid Google auth payload"
+    });
+    expect(auth.googleUpserts).toEqual([]);
+
+    await app.close();
+  });
+
+  it("returns 503 when Google auth is not configured", async () => {
+    const auth = createAuthRepository();
+    const app = buildApp({
+      auth: {
+        repository: auth.repository,
+        sessionSecret,
+        telegramBotToken: botToken
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      payload: {
+        credential: "valid-google-id-token"
+      },
+      url: "/api/auth/google"
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({
+      error: "Google auth is not configured"
+    });
+
+    await app.close();
+  });
+});
 
 describe("Telegram auth API", () => {
   it("verifies Telegram login payload, upserts the user, and issues a session cookie", async () => {

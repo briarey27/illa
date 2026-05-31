@@ -584,6 +584,27 @@ h1 {
   color: #766f62;
 }
 
+.auth-linked-note {
+  color: #1f7b55;
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+.google-auth-box {
+  min-height: 40px;
+  min-width: 184px;
+}
+
+.google-auth-box > span {
+  color: #9d3128;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+.google-auth-target {
+  min-height: 40px;
+}
+
 @media (max-width: 560px) {
   h1 {
     font-size: 2.8rem;

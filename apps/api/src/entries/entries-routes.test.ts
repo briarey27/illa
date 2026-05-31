@@ -320,6 +320,13 @@ describe("entries API", () => {
               ...input,
               id: "user_1"
             };
+          },
+          async upsertGoogleUser(input) {
+            return {
+              firstName: input.firstName,
+              id: input.linkedUserId ?? "google_user_1",
+              telegramId: null
+            };
           }
         },
         sessionSecret,
@@ -383,6 +390,13 @@ describe("entries API", () => {
             return {
               ...input,
               id: "user_1"
+            };
+          },
+          async upsertGoogleUser(input) {
+            return {
+              firstName: input.firstName,
+              id: input.linkedUserId ?? "google_user_1",
+              telegramId: null
             };
           }
         },

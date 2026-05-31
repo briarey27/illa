@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import "./app.css";
 import { resolveApiBaseUrl } from "./config";
@@ -220,6 +220,13 @@ function LoginPanel(props: { onAuthenticated: (user: SessionUser) => void }) {
         <h1>Dashboard access</h1>
         <p>Use the Telegram account you use with the Nuqora bot.</p>
         <div id="telegram-login-target" className="telegram-login-target" />
+        {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+          <GoogleAuthTarget
+            apiBaseUrl={apiBaseUrl}
+            clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+            onAuthenticated={onAuthenticated}
+          />
+        )}
         {error && <p className="auth-error">{error}</p>}
         <a className="secondary-link" href="https://t.me/nuqora_bot">
           Open @nuqora_bot
@@ -237,6 +244,7 @@ export function DashboardApp(props: {
   const [activeTab, setActiveTab] = useState<Tab>("all");
   const [entries, setEntries] = useState<Entry[]>(demoEntries);
   const [finance, setFinance] = useState<FinanceSummary>(demoFinance);
+  const [sessionUser, setSessionUser] = useState(props.sessionUser);
   const [isSettingsOpen, setIsSettingsOpen] = useState(
     Boolean(props.initialSettingsOpen)
   );
@@ -289,7 +297,7 @@ export function DashboardApp(props: {
         <div className="app-header-controls">
           <div className="sync-pill">
             {props.mockMode ? "Dev mock · " : ""}
-            {getUserDisplayName(props.sessionUser)}
+            {getUserDisplayName(sessionUser)}
           </div>
           <button
             aria-expanded={isSettingsOpen}
@@ -314,7 +322,8 @@ export function DashboardApp(props: {
       <SettingsOverlay
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        sessionUser={props.sessionUser}
+        onSessionUserChanged={setSessionUser}
+        sessionUser={sessionUser}
       />
 
       <nav className="tabs" aria-label="Web App sections">
@@ -422,6 +431,7 @@ function Metric(props: { label: string; value: string }) {
 function SettingsOverlay(props: {
   isOpen: boolean;
   onClose: () => void;
+  onSessionUserChanged: (user: SessionUser) => void;
   sessionUser: SessionUser;
 }) {
   if (!props.isOpen) {
@@ -431,6 +441,9 @@ function SettingsOverlay(props: {
   const providers = new Set(
     props.sessionUser.authIdentities.map((identity) => identity.provider)
   );
+  const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const isGoogleConnected = providers.has("google");
 
   return (
     <div className="settings-backdrop" onClick={props.onClose}>
@@ -470,13 +483,23 @@ function SettingsOverlay(props: {
           />
           <AuthLinkRow
             action={
-              <button disabled type="button">
-                Connect
-              </button>
+              isGoogleConnected ? (
+                <span className="auth-linked-note">Linked</span>
+              ) : googleClientId ? (
+                <GoogleAuthTarget
+                  apiBaseUrl={apiBaseUrl}
+                  clientId={googleClientId}
+                  onAuthenticated={props.onSessionUserChanged}
+                />
+              ) : (
+                <button disabled type="button">
+                  Google auth unavailable
+                </button>
+              )
             }
             label="Google"
             meta="google.com"
-            status={providers.has("google") ? "Connected" : "Not connected"}
+            status={isGoogleConnected ? "Connected" : "Not connected"}
           />
           <AuthLinkRow
             action={
@@ -513,6 +536,65 @@ function AuthLinkRow(props: {
         {props.action}
       </div>
     </article>
+  );
+}
+
+function GoogleAuthTarget(props: {
+  apiBaseUrl: string;
+  clientId: string;
+  onAuthenticated: (user: SessionUser) => void;
+}) {
+  const targetRef = useRef<HTMLDivElement | null>(null);
+  const [status, setStatus] = useState<"idle" | "error">("idle");
+
+  useEffect(() => {
+    const targetElement = targetRef.current;
+
+    if (!targetElement) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function mountGoogleButton(element: HTMLDivElement) {
+      await loadGoogleIdentityScript();
+
+      if (cancelled || !window.google) {
+        return;
+      }
+
+      window.google.accounts.id.initialize({
+        callback: (response) => {
+          void authenticateWithGoogle(
+            props.apiBaseUrl,
+            response,
+            props.onAuthenticated,
+            setStatus
+          );
+        },
+        client_id: props.clientId
+      });
+      element.innerHTML = "";
+      window.google.accounts.id.renderButton(element, {
+        size: "large",
+        text: "continue_with",
+        theme: "outline",
+        width: 184
+      });
+    }
+
+    void mountGoogleButton(targetElement).catch(() => setStatus("error"));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [props.apiBaseUrl, props.clientId, props.onAuthenticated]);
+
+  return (
+    <div className="google-auth-box">
+      <div className="google-auth-target" ref={targetRef} />
+      {status === "error" && <span>Google auth unavailable</span>}
+    </div>
   );
 }
 
@@ -788,6 +870,75 @@ async function logout(apiBaseUrl: string): Promise<void> {
   window.location.href = "/app";
 }
 
+async function authenticateWithGoogle(
+  apiBaseUrl: string,
+  response: GoogleCredentialResponse,
+  onAuthenticated: (user: SessionUser) => void,
+  setStatus: (status: "idle" | "error") => void
+): Promise<void> {
+  if (!response.credential) {
+    setStatus("error");
+    return;
+  }
+
+  const authResponse = await fetch(`${apiBaseUrl}/api/auth/google`, {
+    body: JSON.stringify({
+      credential: response.credential
+    }),
+    credentials: "include",
+    headers: {
+      "content-type": "application/json"
+    },
+    method: "POST"
+  });
+
+  if (!authResponse.ok) {
+    setStatus("error");
+    return;
+  }
+
+  const payload = (await authResponse.json()) as AuthSessionPayload;
+  onAuthenticated(createSessionUser(payload));
+  setStatus("idle");
+}
+
+let googleIdentityScriptPromise: Promise<void> | null = null;
+
+function loadGoogleIdentityScript(): Promise<void> {
+  if (window.google) {
+    return Promise.resolve();
+  }
+
+  googleIdentityScriptPromise ??= new Promise((resolve, reject) => {
+    const existingScript = document.getElementById("google-identity-services");
+
+    if (existingScript) {
+      existingScript.addEventListener("load", () => resolve(), {
+        once: true
+      });
+      existingScript.addEventListener("error", () => reject(new Error("load failed")), {
+        once: true
+      });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.async = true;
+    script.defer = true;
+    script.id = "google-identity-services";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.addEventListener("load", () => resolve(), {
+      once: true
+    });
+    script.addEventListener("error", () => reject(new Error("load failed")), {
+      once: true
+    });
+    document.head.append(script);
+  });
+
+  return googleIdentityScriptPromise;
+}
+
 function createSessionUser(payload: AuthSessionPayload): SessionUser {
   return {
     ...payload.user,
@@ -815,7 +966,30 @@ function formatTime(value: string): string {
 }
 
 declare global {
+  type GoogleCredentialResponse = {
+    credential?: string;
+  };
+
   interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize(options: {
+            callback: (response: GoogleCredentialResponse) => void;
+            client_id: string;
+          }): void;
+          renderButton(
+            parent: HTMLElement,
+            options: {
+              size: "large";
+              text: "continue_with";
+              theme: "outline";
+              width: number;
+            }
+          ): void;
+        };
+      };
+    };
     onNuqoraTelegramAuth?: (
       telegramUser: TelegramLoginPayload
     ) => Promise<void>;

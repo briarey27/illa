@@ -16,6 +16,7 @@
     "@nuqora/database": "workspace:*",
     "@nuqora/shared": "workspace:*",
     "fastify": "^5.8.5",
+    "google-auth-library": "^10.6.2",
     "openai": "^6.1.0"
   }
 }

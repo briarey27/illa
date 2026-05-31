@@ -33,11 +33,58 @@ function createFakeDatabase(): {
               providerUserId: identity.providerUserId
             }));
         },
+        async findUnique(args) {
+          const where = args.where;
+
+          if ("provider_providerUserId" in where) {
+            const identity = authIdentities.find(
+              (item) =>
+                item.provider === where.provider_providerUserId.provider &&
+                item.providerUserId ===
+                  where.provider_providerUserId.providerUserId
+            );
+
+            return identity
+              ? {
+                  ...identity,
+                  user: users.find((user) => user.id === identity.userId)
+                }
+              : null;
+          }
+
+          const identity = authIdentities.find(
+            (item) =>
+              item.provider === where.userId_provider.provider &&
+              item.userId === where.userId_provider.userId
+          );
+
+          return identity ?? null;
+        },
         async upsert(args) {
-          authIdentities.push(args.create);
+          const existing = authIdentities.find(
+            (identity) =>
+              identity.provider === args.where.provider_providerUserId.provider &&
+              identity.providerUserId ===
+                args.where.provider_providerUserId.providerUserId
+          );
+
+          if (!existing) {
+            authIdentities.push(args.create);
+          }
         }
       },
       user: {
+        async create(_args) {
+          const user = {
+            id: `user_${users.length + 1}`,
+            telegramId: null
+          };
+          users.push(user);
+          return user;
+        },
+        async findUnique(args) {
+          return users.find((user) => user.id === args.where.id) ?? null;
+        },
         async upsert(args) {
           const existing = users.find(
             (user) => user.telegramId === args.where.telegramId
@@ -137,6 +184,76 @@ describe("PrismaAuthRepository", () => {
       {
         provider: "telegram",
         providerUserId: "70001"
+      }
+    ]);
+  });
+
+  it("creates a Google-only user and auth identity", async () => {
+    const fake = createFakeDatabase();
+    const repository = new PrismaAuthRepository(fake.database);
+
+    await expect(
+      repository.upsertGoogleUser({
+        email: "slava@example.com",
+        emailVerified: true,
+        firstName: "Slava",
+        googleSubject: "google_123"
+      })
+    ).resolves.toEqual({
+      firstName: "Slava",
+      id: "user_1",
+      telegramId: null
+    });
+
+    expect(fake.authIdentities).toEqual([
+      {
+        provider: "google",
+        providerUserId: "google_123",
+        userId: "user_1"
+      }
+    ]);
+    expect(fake.workspaces).toEqual([
+      {
+        id: "workspace_1",
+        ownerUserId: "user_1",
+        type: "PERSONAL"
+      }
+    ]);
+  });
+
+  it("links a Google identity to an existing Telegram user", async () => {
+    const fake = createFakeDatabase();
+    const repository = new PrismaAuthRepository(fake.database);
+
+    await repository.upsertTelegramUser({
+      firstName: "Slava",
+      telegramId: "70001"
+    });
+
+    await expect(
+      repository.upsertGoogleUser({
+        email: "slava@example.com",
+        emailVerified: true,
+        firstName: "Slava",
+        googleSubject: "google_123",
+        linkedUserId: "user_1"
+      })
+    ).resolves.toEqual({
+      firstName: "Slava",
+      id: "user_1",
+      telegramId: "70001"
+    });
+
+    expect(fake.authIdentities).toEqual([
+      {
+        provider: "telegram",
+        providerUserId: "70001",
+        userId: "user_1"
+      },
+      {
+        provider: "google",
+        providerUserId: "google_123",
+        userId: "user_1"
       }
     ]);
   });

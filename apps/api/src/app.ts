@@ -18,8 +18,11 @@ import {
   type AuthIdentitySummary,
   type AuthRepository,
   type AuthUser,
+  type GoogleAuthUserInput,
+  type GoogleTokenVerifier,
   type TelegramAuthUserInput
 } from "./auth/telegram-auth.js";
+import { createGoogleTokenVerifier } from "./auth/google-token-verifier.js";
 import { createSessionManager, type SessionManager } from "./auth/session.js";
 import {
   registerEntriesRoutes,
@@ -57,6 +60,7 @@ import {
 
 export type BuildAppOptions = FastifyServerOptions & {
   auth?: {
+    googleTokenVerifier?: GoogleTokenVerifier;
     repository?: AuthRepository;
     sessionManager?: SessionManager | null;
     sessionSecret?: string;
@@ -193,6 +197,12 @@ class LazyPrismaAuthRepository implements AuthRepository {
     );
   }
 
+  async upsertGoogleUser(input: GoogleAuthUserInput): Promise<AuthUser> {
+    return this.getRepository().then((repository) =>
+      repository.upsertGoogleUser(input)
+    );
+  }
+
   private async getRepository(): Promise<PrismaAuthRepository> {
     if (!this.repository) {
       this.repository = new PrismaAuthRepository(await getPrismaClient());
@@ -221,6 +231,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   }));
 
   void registerAuthRoutes(app, {
+    googleTokenVerifier:
+      auth?.googleTokenVerifier ??
+      createGoogleTokenVerifier(process.env.GOOGLE_CLIENT_ID),
     repository: auth?.repository ?? new LazyPrismaAuthRepository(),
     sessionManager,
     telegramBotToken: auth?.telegramBotToken ?? process.env.TELEGRAM_BOT_TOKEN

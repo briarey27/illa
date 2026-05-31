@@ -74,6 +74,30 @@ describe("App", () => {
     expect(html).toContain("Not connected");
   });
 
+  it("shows an enabled Google connection target when Google client id is configured", () => {
+    vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "google-client.apps.googleusercontent.com");
+
+    const html = renderToStaticMarkup(
+      <DashboardApp
+        initialSettingsOpen
+        sessionUser={{
+          authIdentities: [
+            {
+              provider: "telegram",
+              providerUserId: "70001"
+            }
+          ],
+          firstName: "Slava",
+          id: "user_1",
+          telegramId: "70001"
+        }}
+      />
+    );
+
+    expect(html).toContain("google-auth-target");
+    expect(html).not.toContain("Google auth unavailable");
+  });
+
   it("uses Review for unknown entries and entries that need confirmation", () => {
     const reviewTitles = filterEntriesForTab(demoEntries, "review").map(
       (entry) => entry.title
