@@ -41,7 +41,7 @@ describe("OpenAITelegramVoiceTranscriptionService", () => {
     const transcriptionCreate = vi.fn(async (input) => {
       const file = input.file as { name?: string; type?: string };
 
-      expect(file.name).toBe("file_123.oga");
+      expect(file.name).toBe("file_123.ogg");
       expect(file.type).toBe("audio/ogg");
       expect(input.model).toBe("gpt-4o-mini-transcribe");
 

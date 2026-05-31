@@ -182,7 +182,7 @@ export class OpenAITelegramVoiceTranscriptionService
       contentType:
         response.headers.get("content-type")?.split(";")[0]?.trim() ||
         "audio/ogg",
-      filename: basename(filePath) || "voice.oga"
+      filename: normalizeOpenAITranscriptionFilename(basename(filePath))
     };
   }
 }
@@ -230,4 +230,12 @@ function assertConfiguredFileSize(
 
 function encodeTelegramFilePath(filePath: string): string {
   return filePath.split("/").map(encodeURIComponent).join("/");
+}
+
+function normalizeOpenAITranscriptionFilename(filename: string): string {
+  const fallbackFilename = filename || "voice.ogg";
+
+  return fallbackFilename.toLowerCase().endsWith(".oga")
+    ? `${fallbackFilename.slice(0, -4)}.ogg`
+    : fallbackFilename;
 }
