@@ -34,6 +34,7 @@ import {
   createConfiguredIntakeClassifier,
   type OpenAIIntakeDiagnostic
 } from "./telegram/openai-classifier.js";
+import { createConfiguredVoiceTranscriptionService } from "./telegram/openai-transcriber.js";
 import { createRedactedLoggerOptions } from "./security.js";
 import {
   registerTelegramWebhook,
@@ -43,9 +44,7 @@ import { TelegramBotClient } from "./telegram/telegram-client.js";
 import {
   type AiUsageLogInput,
   type UsageReservationInput,
-  type UsageReservationResult,
-  type VoiceTranscriptionInput,
-  type VoiceTranscriptionResult
+  type UsageReservationResult
 } from "./telegram/types.js";
 
 export type BuildAppOptions = FastifyServerOptions & {
@@ -103,12 +102,6 @@ class LazyPrismaEntriesReadRepository implements EntriesReadRepository {
     }
 
     return this.repository;
-  }
-}
-
-class UnconfiguredVoiceTranscriptionService {
-  async transcribeVoice(_input: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult> {
-    throw new Error("Voice transcription service is not configured");
   }
 }
 
@@ -257,7 +250,7 @@ function createDefaultTelegramDependencies(app: FastifyInstance): TelegramWebhoo
       windowMs: 60_000
     }),
     telegramClient: new TelegramBotClient(process.env.TELEGRAM_BOT_TOKEN),
-    transcriber: new UnconfiguredVoiceTranscriptionService(),
+    transcriber: createConfiguredVoiceTranscriptionService(),
     usageTracker: new LazyPrismaUsageTracker()
   };
 }

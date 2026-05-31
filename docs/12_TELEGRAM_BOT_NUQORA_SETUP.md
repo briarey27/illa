@@ -332,6 +332,10 @@ max voice duration: 120 seconds
 max voice file size: 20 MB
 ```
 
+Голосовой adapter скачивает файл через Telegram `getFile`, передаёт bytes в
+OpenAI transcription и сохраняет только transcript + metadata. Raw audio не
+сохраняется в БД или на диск.
+
 ## 10. Production checklist
 
 Перед включением production webhook проверь:

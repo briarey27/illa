@@ -197,7 +197,7 @@ async function processMessage(
     await dependencies.usageTracker.logAiUsage({
       audioSeconds: intakeText.voiceDurationSec,
       estimatedCostUsd: null,
-      model: "unknown",
+      model: getTranscriberModel(dependencies.transcriber),
       operation: "transcribe",
       provider: "openai",
       userTelegramId
@@ -417,6 +417,12 @@ function createQuotaExceededMessage(reason: UsageQuotaExceededReason): string {
 
 function getClassifierModel(classifier: IntakeClassifier): string {
   const model = (classifier as { model?: unknown }).model;
+
+  return typeof model === "string" && model.length > 0 ? model : "unknown";
+}
+
+function getTranscriberModel(transcriber: VoiceTranscriptionService): string {
+  const model = (transcriber as { model?: unknown }).model;
 
   return typeof model === "string" && model.length > 0 ? model : "unknown";
 }

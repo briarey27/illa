@@ -240,9 +240,10 @@ POST /webhooks/telegram
   -> accepts Telegram text and voice messages
   -> voice messages are limited before transcription: 120 seconds and 20 MB
   -> voice transcription is isolated behind VoiceTranscriptionService
-  -> MVP tests use mock transcription; real Telegram file download/OpenAI transcription is a later adapter
+  -> default adapter uses Telegram getFile + temporary in-memory download
+  -> default adapter transcribes with OpenAI audio.transcriptions
   -> RawMessage stores transcript metadata: inputType=voice, transcribedText, voiceDurationSec
-  -> raw audio is not persisted
+  -> raw audio is not persisted; downloaded bytes are discarded after transcription
 ```
 
 Текущий Task 06 implementation:
